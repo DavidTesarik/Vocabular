@@ -3685,7 +3685,7 @@ dar una vuelta (por)|projít se (kudy), projet (co)`]
 /* ===================== ZÁKLAD ===================== */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const KEY='slovnik-es-v1', INTERVALS=[0,1,3,7,14,30];
-const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true};
+const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true,showSloh:true};
 const memStore={};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return memStore[k]??null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){memStore[k]=v}}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3738,6 +3738,7 @@ function load(){
   D.settings={...DEF,...(D.settings||{})}; D.days=D.days||{}; D.sessions=D.sessions||[]; D.lists=D.lists||[]; D.gram=D.gram||{};
   if(!D.bookV){mergeBook();D.bookV=1}
   if(!D.fixV){fixWords();D.fixV=1}
+  if(!D.slohV){addSlohList();D.settings.showSloh=true;D.settings.showTest=false;D.slohV=1}
   if(!Array.isArray(D.settings.conjTenses))D.settings.conjTenses=D.settings.conjTense==='both'?['pres','pret']:[D.settings.conjTense||'pres'];
   saveNow();
 }
@@ -3917,6 +3918,7 @@ function renderHome(){
     <div class="kpi"><b style="color:var(--good)">${cs.known}</b><span>umím</span></div>
     <div class="kpi"><b style="color:var(--accent)">${due}</b><span>k opakování</span></div>
   </div>
+  ${D.settings.showSloh?slohCardHTML(true):''}
   ${D.settings.showTest?testCardHTML(true):''}
   <div class="card">
     <div class="lbl">Co procvičit</div>
@@ -3938,7 +3940,7 @@ function renderHome(){
   ${wod?`<div class="card wod tile"><div style="opacity:.85;font-size:.9rem">Slovo dne</div><div class="w">${esc(wod.es)}</div><div>${esc(wod.cz)}</div><button class="spk" id="wodSpk" aria-label="Přehrát">🔊</button></div>`:''}`;
   bindSegs($('#view-home'));
   $('#srcBtn').onclick=sourceSheet;
-  bindTest($('#view-home'));
+  bindTest($('#view-home'));bindSloh($('#view-home'));
   $('#startBtn').onclick=()=>startSession();
   $$('.qbtn').forEach(b=>b.onclick=()=>startSession({src:b.dataset.q}));
   if(wod) $('#wodSpk').onclick=()=>speak(wod.es);
@@ -4408,6 +4410,7 @@ function renderSettings(){
   </div>
   <div class="set-title">Procvičování</div>
   <div class="set-group">
+    <div class="set-row"><div><div class="t">Karta „Sloh: popis osoby“</div><div class="d">Zobrazit na úvodní obrazovce</div></div>${sw('showSloh')}</div>
     <div class="set-row"><div><div class="t">Karta „Test z lekcí 1–3“</div><div class="d">Zobrazit na úvodní obrazovce</div></div>${sw('showTest')}</div>
     <div class="set-row"><div><div class="t">Chytré opakování</div><div class="d">Častěji dává slova, co neumíš nebo dlouho neviděl</div></div>${sw('smart')}</div>
     <div class="set-row"><div><div class="t">Ignorovat členy</div><div class="d">„perro“ se uzná za „el perro“</div></div>${sw('ignoreArticles')}</div>
@@ -4427,7 +4430,7 @@ function renderSettings(){
   <div class="sub" style="padding:8px 6px">Data se ukládají jen v tomto telefonu. Zálohu občas exportuj, ať o pokrok nepřijdeš.</div>
   <div class="set-title">Instalace na iPhone</div>
   <div class="set-group"><div class="howto"><ol style="margin-top:14px"><li>Otevři stránku v Safari.</li><li>Klepni na tlačítko Sdílet (čtvereček se šipkou).</li><li>Zvol „Přidat na plochu“.</li></ol>Pak se aplikace spouští přes celou obrazovku jako normální apka.</div></div>
-  <div class="sub" style="text-align:center;padding:18px 0 6px">¡Buena suerte! · verze 2.1</div>`;
+  <div class="sub" style="text-align:center;padding:18px 0 6px">¡Buena suerte! · verze 2.2</div>`;
   bindSegs($('#view-settings'),k=>{if(k==='theme')applyTheme()});
   $$('input[data-k]').forEach(i=>i.onchange=()=>{s[i.dataset.k]=i.checked;save()});
   $('#fs').oninput=e=>{s.fontScale=+e.target.value;$('#fsVal').textContent=Math.round(s.fontScale*100)+' %';applyTheme();save()};
@@ -5800,6 +5803,364 @@ function testCardHTML(home){
 }
 function bindTest(root){$$('[data-test]',root).forEach(b=>b.onclick=()=>{if(b.dataset.test==='hide'){D.settings.showTest=false;save();toast('Kartu vrátíš v Nastavení');renderHome();return}startTest(b.dataset.test)})}
 
+/* ===================== SLOH: POPIS OSOBY (lekce 4) ===================== */
+LESSONS.push({id:'serestar4',emoji:'🎭',book:'L4',level:'A1',title:'Ser / estar s přídavnými jmény',intro:'es moreno × está moreno, es aburrido × está aburrido.',
+html:[H('Vlastnost × stav'),P('<b>SER</b> = trvalá vlastnost, jaký kdo je. <b>ESTAR</b> = momentální stav, jak se kdo zrovna má.'),
+T('obvykle SER|obvykle ESTAR',`
+alto, bajo, delgado, gordo|cansado, contento, enfermo
+guapo, feo, rubio, moreno|nervioso, preocupado, estresado
+simpático, inteligente, tonto|de buen / mal humor
+trabajador, hablador, ambicioso|enamorado (de), casado, soltero
+divertido, elegante, dinámico|ocupado, abierto, cerrado`),
+H('Přídavná jména s oběma slovesy'),T('se SER|slovo|s ESTAR',`
+zlý; špatný (kvalitou)|malo|nemocný; zkažený
+hodný; dobrý|bueno|dobrý (jídlo); zdravý
+smutný (povahou)|triste|smutný (teď)
+veselý (povahou)|alegre|veselý (teď)
+nudný|aburrido|znuděný, nudit se
+tmavovlasý, snědý|moreno|opálený
+chytrý|listo|připravený
+bohatý|rico|chutný`),
+TIP('Pochvala na dnešek jde i s estar: <b>¡Qué guapa estás hoy!</b> = Tobě to dnes sluší! (Je to „dnes“, ne trvale.)')].join(''),
+ex:`Elena ___ alta y delgada.|es|es;está|vlastnost → ser
+Hoy Daniel ___ muy cansado.|está|es;está|stav → estar
+Juan ___ bien moreno después de las vacaciones.|está|es;está|estar moreno = být opálený
+Marta ___ morena y de ojos negros.|es|es;está|ser moreno = tmavovlasý
+Este libro ___ aburrido.|es|es;está|nudná kniha → ser
+Los estudiantes ___ aburridos en clase.|están|son;están|nudí se → estar
+Mi abuela ___ mala, tiene fiebre.|está|es;está|estar malo = být nemocný
+Ricardo ___ muy listo, sabe todo.|es|es;está|ser listo = chytrý
+¿___ listos? Vamos.|Estáis|Sois;Estáis|estar listo = připravený
+Alejandro ___ enamorado de Erica.|está|es;está|estar enamorado de
+¡Qué guapa ___ hoy!|estás|eres;estás|dnes → estar
+Mi padre ___ muy trabajador.|es|es;está|vlastnost → ser`});
+
+LESSONS.push({id:'sloh',emoji:'✍️',book:'SLOH',level:'A1',title:'Tahák: jak napsat popis osoby',intro:'Struktura, fráze z učebnice, typické chyby a vzorové slohy.',
+html:[H('1. Struktura slohu'),T('část|co napíšeš|příklad',`
+úvod|kdo to je, jak se jmenuje, odkud je|Mi mejor amiga se llama Lucía. Es de Madrid.
+věk|tener + číslo + años|Tiene veinte años.
+postava|ser + alto, bajo, delgado…|Es alta y bastante delgada.
+vlasy|tener el pelo… / ser de cabello…|Tiene el pelo largo y rizado. Es rubia.
+oči, brýle|tener los ojos… / ser de ojos… / usar gafas|Tiene los ojos verdes. Usa gafas.
+povaha|ser + simpático, trabajador…|Es muy simpática pero un poco impuntual.
+co dělá a má rád|estudiar, trabajar, gustar|Estudia economía. Le gusta leer.
+dnes / teď|estar + cansado, contento…|Hoy está nerviosa porque tiene un examen.
+závěr|proč ho/ji máš rád|Es una chica muy divertida y por eso me gusta mucho.`),
+TIP('Piš krátké jednoduché věty, které určitě umíš. Učitel hodnotí hlavně správnou gramatiku: <b>ser / estar / tener</b>, <b>shodu přídavných jmen</b> a slovíčka z lekce 4.'),
+H('2. Fráze z učebnice (Contexto comunicativo, L4)'),E(`¿Cómo es…?|Jaký / jaká je…?
+Elena es alta / baja / delgada / gorda / rubia / morena.|Helena je vysoká / malá / štíhlá / tlustá / světlovlasá / tmavovlasá.
+Luis es guapo / feo / alegre / dinámico.|Luis je hezký / ošklivý / veselý / dynamický.
+Inés es de ojos verdes / azules / claros.|Inés má zelené / modré / světlé oči.
+Sandra es de cabello liso / rizado / largo / corto.|Sandra má hladké / kudrnaté / dlouhé / krátké vlasy.
+Manuel tiene dieciocho años.|Manuelovi je 18 let.
+Tiene los ojos verdes / castaños.|Má zelené / hnědé oči.
+Tengo el cabello liso / rubio / castaño.|Mám hladké / světlé / kaštanové vlasy.
+Mi abuela tiene el pelo gris / blanco.|Moje babička má šedé / bílé vlasy.
+Es más bien baja y usa gafas.|Je spíš malá a nosí brýle.`),
+H('3. Dvě cesty, jak popsat vlasy a oči'),T('s TENER (se členem!)|se SER DE (bez členu!)',`
+Tiene <b>los</b> ojos azules.|Es <b>de</b> ojos azules.
+Tiene <b>el</b> pelo largo.|Es <b>de</b> pelo largo.
+Tiene <b>el</b> cabello rizado.|Es <b>de</b> cabello rizado.`),
+TIP('Oči jsou v množném čísle → přídavné jméno taky: los ojos azul<b>es</b>, verd<b>es</b>, castañ<b>os</b>, negr<b>os</b>. Vlasy (el pelo) jsou v j. č.: el pelo largo, rubio, castaño.'),
+H('4. Slovíčka na vzhled'),T('|španělsky|česky',`
+výška|alto / bajo|vysoký / malý (o člověku)
+postava|delgado / gordo|štíhlý / tlustý
+vzhled|guapo / feo / elegante|hezký / ošklivý / elegantní
+věk|joven / viejo / mayor|mladý / starý / starší
+vlasy – barva|rubio, moreno, castaño, negro, gris, blanco|světlé, tmavé, hnědé, černé, šedé, bílé
+vlasy – typ|largo, corto, liso, rizado|dlouhé, krátké, hladké, kudrnaté
+oči|azules, verdes, castaños, negros, claros|modré, zelené, hnědé, černé, světlé
+brýle|usar / llevar gafas|nosit brýle`),
+H('5. Slovíčka na povahu'),T('kladné|záporné',`
+simpático – sympatický|antipático – nesympatický
+amable – milý|perezoso – líný
+inteligente – inteligentní|tonto – hloupý
+trabajador, -a – pracovitý|impuntual – nedochvilný
+divertido – zábavný|aburrido – nudný
+sociable – společenský|ruidoso – hlučný
+alegre – veselý|hablador, -a – upovídaný
+tranquilo – klidný|apasionado – vášnivý
+ambicioso – ctižádostivý|dramático – dramatický`),
+TIP('Přídavná jména na <b>-or</b> mají ženský tvar na -ora: trabajador → trabajador<b>a</b>, hablador → hablador<b>a</b>. Ale <b>mayor, mejor</b> se nemění: una persona mayor.'),
+H('6. Zesilovače a spojky'),E(`muy / bastante / un poco / más bien|velmi / docela / trochu / spíš
+y / pero / también|a / ale / také
+porque / por eso|protože / proto
+generalmente / a veces|obvykle / někdy
+todos los días / todo el día|každý den / celý den`),
+TIP('<b>un poco</b> dávej jen k záporným vlastnostem: Es un poco perezoso. U kladných použij <b>muy</b> nebo <b>bastante</b>.'),
+H('7. Typické chyby'),T('špatně|správně|proč',`
+Está alta.|Es alta.|vlastnost → ser
+Es cansado.|Está cansado.|stav → estar
+Es veinte años.|Tiene veinte años.|věk → tener
+Tiene ojos azules.|Tiene los ojos azules.|po tener člen
+Tiene los ojos azul.|Tiene los ojos azules.|shoda v čísle
+Mi madre es hablador.|Mi madre es habladora.|shoda v rodě
+Es mucho alto.|Es muy alto.|muy + přídavné jméno
+Tiene 20 anos.|Tiene 20 años.|anos ≠ años (ñ!)
+Es simpatico.|Es simpático.|čárky`),
+H('8. Vzor 1: Mi mejor amiga'),P('<i>Mi mejor amiga se llama Lucía y es de Sevilla. Tiene veintiún años y estudia economía en Madrid. Es alta, delgada y muy guapa. Es morena y tiene el pelo largo y rizado. Tiene los ojos castaños y usa gafas. Lucía es muy simpática, inteligente y trabajadora, pero también es un poco impuntual. Le gusta mucho leer y escuchar música. Todos los días estudia en la biblioteca y por eso hoy está bastante cansada. Es una chica muy divertida y me gusta mucho hablar con ella.</i>'),
+P('<span class="muted">Moje nejlepší kamarádka se jmenuje Lucía a je ze Sevilly. Je jí 21 let a studuje ekonomii v Madridu. Je vysoká, štíhlá a moc hezká. Je tmavovlasá a má dlouhé kudrnaté vlasy. Má hnědé oči a nosí brýle. Lucía je velmi sympatická, chytrá a pracovitá, ale je také trochu nedochvilná. Moc ráda čte a poslouchá hudbu. Každý den se učí v knihovně, a proto je dnes docela unavená. Je to moc zábavná holka a moc rád s ní mluvím.</span>'),
+H('9. Vzor 2: Mi abuelo'),P('<i>Mi abuelo se llama Josef y vive en Pilsen. Tiene setenta y cinco años. Es más bien bajo y un poco gordo. Tiene el pelo blanco y corto y es de ojos azules. Usa gafas porque ve muy mal. Es muy amable y tranquilo, pero también es bastante hablador. Le gusta mucho la cerveza checa y ver la tele todo el día. Hoy está de buen humor porque toda la familia está en su casa.</i>'),
+P('<span class="muted">Můj dědeček se jmenuje Josef a bydlí v Plzni. Je mu 75 let. Je spíš malý a trochu tlustý. Má bílé krátké vlasy a modré oči. Nosí brýle, protože vidí velmi špatně. Je moc milý a klidný, ale je taky docela upovídaný. Má moc rád české pivo a celý den se dívá na televizi. Dnes má dobrou náladu, protože je u něj celá rodina.</span>'),
+H('10. Vzor 3: ¿Adivináis quién es? (známá osobnost)'),P('<i>Es un hombre español y es de Mallorca. Es alto, moreno y muy fuerte. Tiene el pelo corto y castaño y los ojos castaños. Es muy trabajador y ambicioso. Juega al tenis y es muy famoso. ¿Adivináis quién es?</i> <span class="muted">(Rafael Nadal)</span>'),
+H('11. Kontrola před odevzdáním'),UL(['Každá vlastnost má <b>es</b>, každý stav <b>está</b>, věk <b>tiene … años</b>.','Shoduje se rod: <b>ella</b> → alt<b>a</b>, simpátic<b>a</b>, trabajador<b>a</b>.','Po <b>tiene</b> je člen: tiene <b>los</b> ojos, <b>el</b> pelo.','Oči v množném čísle: azul<b>es</b>, castañ<b>os</b>.','<b>muy</b> před přídavným jménem, <b>mucho</b> u slovesa.','Diakritika a ñ: años, simpático, también, más.','Aspoň jedna věta s <b>pero</b>, <b>porque</b> nebo <b>por eso</b>.'])].join(''),
+ex:`Elena ___ alta y delgada. (ser)|es
+Manuel ___ dieciocho años. (tener)|tiene
+Tiene ___ ojos verdes.|los
+Tiene ___ pelo rizado.|el
+Sandra es ___ cabello largo.|de
+Mi abuela tiene el pelo ___. (bílé)|blanco
+Es de ojos ___. (modré)|azules
+Tiene los ojos ___. (hnědé)|castaños
+Tiene los ojos ___. (černé)|negros
+Mi madre es muy ___. (trabajador)|trabajadora
+Su abuela es muy ___. (hablador)|habladora
+Mis padres son muy ___. (simpático)|simpáticos
+Lola es ___ y muy delgada. (rubio)|rubia
+Mi abuela ___ gafas porque ve muy mal. (nosí)|usa
+Es ___ bien baja. (spíš)|más
+Es ___ perezoso. (trochu)|un poco
+¿Cómo ___ tu mejor amigo? (ser)|es
+¿Cómo ___ tus padres? (ser)|son
+___ mi familia es rubia. (celá)|Toda
+Mi novia ___ muy guapa.|es|es;está|vlastnost → ser
+Hoy Pablo ___ de mal humor.|está|es;está|nálada → estar
+Mi amiga ___ veinte años.|tiene|es;tiene;está|věk → tener
+Es ___ alto.|muy|muy;mucho|muy + přídavné jméno
+Mi hermano es muy ___. (pracovitý)|trabajador|trabajador;trabajadora;trabajadores
+Která věta je správně?|Tiene el pelo largo y rizado.|Tiene pelo largo y rizado.;Tiene el pelo largo y rizado.;Es el pelo largo y rizado.|po tener člen
+Která věta je správně?|Mi abuela es baja y habladora.|Mi abuela es baja y hablador.;Mi abuela está baja y habladora.;Mi abuela es baja y habladora.|shoda + ser
+Která věta je správně?|Tiene los ojos azules.|Tiene los ojos azul.;Tiene los ojos azules.;Es los ojos azules.|množné číslo + tener los
+Jak se zeptáš „Jaký je tvůj bratr?“|¿Cómo es tu hermano?|¿Cómo es tu hermano?;¿Cómo está tu hermano?;¿Qué es tu hermano?|vlastnosti → ser
+„Je mu 18 let.“|Tiene dieciocho años.|Es dieciocho años.;Tiene dieciocho años.;Está dieciocho años.|věk → tener
+„Nosí brýle.“|Usa gafas.|Usa gafas.;Tiene gafas.;Está gafas.|usar gafas
+Co znamená „más bien baja“?|spíš malá|spíš malá;víc než malá;dobře malá
+Co znamená „es de ojos claros“?|má světlé oči|má světlé oči;má jasný pohled;je z jasných očí
+Co znamená „pelo rizado“?|kudrnaté vlasy|kudrnaté vlasy;rezavé vlasy;rovné vlasy
+Co znamená „perezoso“?|líný|líný;pracovitý;upovídaný
+Co znamená „sordo“?|hluchý|hluchý;slepý;tlustý`});
+
+/* --- slovíčka na sloh --- */
+const SLOH_WORDS=`alto, -a|vysoký, -á (o člověku)
+bajo, -a|malý, -á (o člověku), nízký
+delgado, -a|štíhlý, -á
+gordo, -a|tlustý, -á
+guapo, -a|hezký, -á (o člověku)
+feo, -a|ošklivý, -á
+elegante|elegantní
+joven|mladý, -á
+viejo, -a|starý, -á
+rubio, -a|světlovlasý, -á
+moreno, -a|tmavovlasý, -á, snědý; opálený (s estar)
+el pelo|vlasy
+el cabello|vlasy
+el ojo|oko
+castaño, -a|hnědý, -á, kaštanový
+negro, -a|černý, -á
+blanco, -a|bílý, -á
+gris|šedý, -á
+azul|modrý, -á
+verde|zelený, -á
+claro, -a|světlý, -á
+largo, -a|dlouhý, -á
+corto, -a|krátký, -á
+liso, -a|hladký, -á, rovný (o vlasech)
+rizado, -a|kudrnatý, -á
+las gafas|brýle
+usar gafas|nosit brýle
+tener … años|být (někomu) … let
+¿Cómo es…?|Jaký, -á je…?
+es de ojos azules|má modré oči
+tiene el pelo largo|má dlouhé vlasy
+más bien|spíš
+un poco|trochu
+bastante|docela, dost
+simpático, -a|sympatický, -á
+antipático, -a|nesympatický, -á
+amable|milý, -á, laskavý
+inteligente|inteligentní, chytrý
+tonto, -a|hloupý, -á
+trabajador, -a|pracovitý, -á
+perezoso, -a|líný, -á
+hablador, -a|upovídaný, -á
+sociable|společenský, -á
+divertido, -a|zábavný, -á
+aburrido, -a|nudný, -á; znuděný (s estar)
+alegre|veselý, -á
+triste|smutný, -á
+tranquilo, -a|klidný, -á
+ambicioso, -a|ctižádostivý, -á
+apasionado, -a|vášnivý, -á
+dinámico, -a|dynamický, -á
+impuntual|nedochvilný, -á
+ruidoso, -a|hlučný, -á
+sordo, -a|hluchý, -á
+cansado, -a|unavený, -á
+contento, -a|spokojený, -á
+nervioso, -a|nervózní
+preocupado, -a|ustaraný, -á
+estar de buen humor|mít dobrou náladu
+estar enamorado de|být zamilovaný do
+casado, -a|ženatý, vdaná
+soltero, -a|svobodný, -á
+mi mejor amigo|můj nejlepší kamarád
+mi mejor amiga|moje nejlepší kamarádka
+generalmente|obvykle`;
+function addSlohList(){
+  const lid='b-sloh';if(listById(lid))return;
+  D.lists.unshift({id:lid,name:'Sloh · popis osoby',emoji:'✍️',builtin:true});
+  const key=s=>s.trim().toLowerCase().replace(/,\s*-\w+$/,'');
+  const by=new Map();D.words.forEach(w=>{const k=key(w.es);if(!by.has(k))by.set(k,w)});
+  SLOH_WORDS.trim().split('\n').forEach(l=>{const[es,cz]=l.split('|');const w=by.get(key(es));
+    if(w){if(!w.lists.includes(lid))w.lists.push(lid)}else{const n=newWord(es,cz,'',[lid]);D.words.push(n);by.set(key(es),n)}});
+}
+
+/* --- generátor osob --- */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const U=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+const TENS=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+function numEs(n){if(n<30)return U[n];const t=TENS[Math.floor(n/10)],u=n%10;return u?t+' y '+U[u]:t}
+const yearsEs=n=>numEs(n).replace(/uno$/,n<30?'ún':'un');
+const letCz=n=>n===1?'rok':(n>=2&&n<=4?'roky':'let');
+const REL={f:[['Moje kamarádka','Mi amiga','young'],['Moje nejlepší kamarádka','Mi mejor amiga','young'],['Moje sestra','Mi hermana','young'],['Moje sestřenice','Mi prima','young'],['Moje přítelkyně','Mi novia','young'],['Moje babička','Mi abuela','old'],['Moje profesorka','Mi profesora','mid'],['Moje mamka','Mi madre','mid']],
+ m:[['Můj kamarád','Mi amigo','young'],['Můj nejlepší kamarád','Mi mejor amigo','young'],['Můj bratr','Mi hermano','young'],['Můj bratranec','Mi primo','young'],['Můj přítel','Mi novio','young'],['Můj dědeček','Mi abuelo','old'],['Můj profesor','Mi profesor','mid'],['Můj taťka','Mi padre','mid']]};
+const NAMES={f:['Elena','Lucía','Marta','Sandra','Laura','Inés','Alba','Lola','Julia','Mónica','Cristina'],m:['Pablo','Daniel','Manuel','Luis','Carlos','Ricardo','Javier','Juan','Fernando','Alejandro','Ramiro']};
+const NAMES_CZ={f:['Jana','Petra','Eva','Lucie','Tereza','Kristýna','Marie'],m:['Petr','Tomáš','Jakub','Martin','Josef','Pavel','Jan']};
+const A=(m,f,cm,cf)=>({m,f,cm,cf});
+const HEIGHT=[A('alto','alta','vysoký','vysoká'),A('bajo','baja','malý','malá')];
+const BUILD=[A('delgado','delgada','štíhlý','štíhlá'),A('gordo','gorda','tlustý','tlustá')];
+const MODS=[['muy','velmi'],['bastante','docela'],['','']];
+const POS=[A('simpático','simpática','sympatický','sympatická'),A('amable','amable','milý','milá'),A('inteligente','inteligente','chytrý','chytrá'),A('trabajador','trabajadora','pracovitý','pracovitá'),A('divertido','divertida','zábavný','zábavná'),A('alegre','alegre','veselý','veselá'),A('sociable','sociable','společenský','společenská'),A('tranquilo','tranquila','klidný','klidná'),A('ambicioso','ambiciosa','ctižádostivý','ctižádostivá')];
+const NEG=[A('perezoso','perezosa','líný','líná'),A('hablador','habladora','upovídaný','upovídaná'),A('impuntual','impuntual','nedochvilný','nedochvilná'),A('ruidoso','ruidosa','hlučný','hlučná'),A('dramático','dramática','dramatický','dramatická')];
+const MOOD=[[A('cansado','cansada','unavený','unavená'),'má hodně práce','tiene mucho trabajo'],[A('contento','contenta','spokojený','spokojená'),'nemá školu','no tiene clases'],[A('nervioso','nerviosa','nervózní','nervózní'),'má zkoušku','tiene un examen'],[A('triste','triste','smutný','smutná'),'nemá čas jít na pláž','no tiene tiempo para ir a la playa'],[A('preocupado','preocupada','ustaraný','ustaraná'),'{jeho} mamka je nemocná','su madre está enferma']];
+const LIKE=[['čte','leer'],['poslouchá hudbu','escuchar música'],['se dívá na televizi','ver la tele'],['chodí na pláž','ir a la playa'],['studuje jazyky','estudiar idiomas'],['chodí s kamarády na panáka','ir de copas con sus amigos']];
+const HAIRC_Y=[['světlé','rubio'],['tmavé','moreno'],['hnědé','castaño'],['černé','negro']],HAIRC_O=[['šedé','gris'],['bílé','blanco']];
+const LEN=[['dlouhé','largo'],['krátké','corto']],TYP=[['hladké','liso'],['kudrnaté','rizado']];
+const EYES=[['modré','azules'],['zelené','verdes'],['hnědé','castaños'],['černé','negros'],['světlé','claros']];
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const sp=(...a)=>a.filter(Boolean).join(' ');
+function genPerson(){
+  const g=Math.random()<.5?'f':'m',f=g==='f',r=pick(REL[g]),name=pick(f&&r[0].includes('babička')||!f&&r[0].includes('dědeček')?NAMES_CZ[g]:NAMES[g]);
+  const age=r[2]==='old'?60+Math.floor(Math.random()*26):r[2]==='mid'?35+Math.floor(Math.random()*20):15+Math.floor(Math.random()*14);
+  const S=[],adj=x=>f?x.f:x.m,cz=x=>f?x.cf:x.cm,on=f?'jí':'mu';
+  S.push([`${r[0]} se jmenuje ${name}.`,[`${r[1]} se llama ${name}.`]]);
+  const ys=yearsEs(age);S.push([`Je ${on} ${age} ${letCz(age)}.`,[`Tiene ${ys} años.`,`Tiene ${age} años.`]]);
+  const h=pick(HEIGHT),b=pick(BUILD),m1=pick(MODS),m2=pick(MODS);
+  S.push([cap(sp('Je',m1[1],cz(h),'a',m2[1],cz(b)))+'.',[cap(sp('Es',m1[0],adj(h),'y',m2[0],adj(b)))+'.',cap(sp('Es',m2[0],adj(b),'y',m1[0],adj(h)))+'.']]);
+  const hc=pick(r[2]==='old'?HAIRC_O:HAIRC_Y),l=pick(LEN),t=pick(TYP);
+  if(r[2]!=='old'&&(hc[1]==='rubio'||hc[1]==='moreno')&&Math.random()<.5){const w=hc[1]==='rubio'?A('rubio','rubia','světlovlasý','světlovlasá'):A('moreno','morena','tmavovlasý','tmavovlasá');S.push([`Je ${cz(w)}.`,[`Es ${adj(w)}.`]])}
+  else S.push([`Má ${hc[0]} vlasy.`,['Tiene el pelo','Tiene el cabello','Es de pelo','Es de cabello'].map(x=>`${x} ${hc[1]}.`)]);
+  S.push([`Má ${l[0]} ${t[0]} vlasy.`,['Tiene el pelo','Tiene el cabello','Es de pelo','Es de cabello'].flatMap(x=>[`${x} ${l[1]} y ${t[1]}.`,`${x} ${t[1]} y ${l[1]}.`])]);
+  const e=pick(EYES);S.push([`Má ${e[0]} oči.`,[`Tiene los ojos ${e[1]}.`,`Es de ojos ${e[1]}.`]]);
+  if(Math.random()<(r[2]==='old'?.8:.35))S.push(['Nosí brýle.',['Usa gafas.','Lleva gafas.']]);
+  const p1=pick(POS),p2=pick(POS.filter(x=>x!==p1)),n=pick(NEG),mp=pick([['muy','velmi'],['bastante','docela']]);
+  S.push([`Je ${mp[1]} ${cz(p1)} a ${cz(p2)}, ale trochu ${cz(n)}.`,[`Es ${mp[0]} ${adj(p1)} y ${adj(p2)} pero un poco ${adj(n)}.`,`Es ${mp[0]} ${adj(p1)} y ${adj(p2)} pero también es un poco ${adj(n)}.`]]);
+  const lk=pick(LIKE);S.push([`${f?'Ráda':'Rád'} ${lk[0]}.`,[`Le gusta ${lk[1]}.`,`Le gusta mucho ${lk[1]}.`]]);
+  const md=pick(MOOD);S.push([`Dnes je ${cz(md[0])}, protože ${md[1].replace('{jeho}',f?'její':'jeho')}.`,[`Hoy está ${adj(md[0])} porque ${md[2]}.`]]);
+  return{g,name,rel:r,sent:S};
+}
+function personItems(p){return p.sent.map(([q,as],i)=>({kind:'ex',key:'p'+i+Math.random(),q,a:as.join(' / '),opts:null,note:'',label:'✍️ Popis osoby · přelož',plain:q}))}
+function startSlohDrill(){const regen=()=>startGram([...personItems(genPerson()),...personItems(genPerson())],{src:'sloh-drill',label:'✍️ Popis osoby · věty',regen,keepOrder:true});regen()}
+function modelSheet(){
+  const p=genPerson();
+  openSheet(`<h3>🎲 Vzorový popis</h3><div class="sub" style="margin-bottom:10px">Pokaždé jiná osoba. Zkus nejdřív přeložit českou verzi sám a pak porovnej.</div>
+  <div class="card" style="margin-top:0"><div class="lbl">🇨🇿 Česky</div><div id="mCz">${p.sent.map(s=>esc(s[0])).join(' ')}</div></div>
+  <button class="btn block" id="mShow">Ukázat španělsky</button>
+  <div class="card" id="mEsBox" hidden><div class="lbl">🇪🇸 Španělsky</div><div style="font-size:1.08rem;line-height:1.6">${p.sent.map(s=>esc(s[1][0])).join(' ')}</div><button class="btn block" id="mSpk">🔊 Přehrát</button></div>
+  <div class="t-actions" style="margin-top:12px"><button class="btn" id="mNew">🎲 Další osoba</button><button class="btn primary" id="mDrill">Procvičit po větách</button></div>`,r=>{
+    $('#mShow',r).onclick=()=>{$('#mEsBox',r).hidden=false;$('#mShow',r).hidden=true};
+    $('#mSpk',r).onclick=()=>speak(p.sent.map(s=>s[1][0]).join(' '));
+    $('#mNew',r).onclick=modelSheet;
+    $('#mDrill',r).onclick=()=>{closeSheet();startGram(personItems(p),{src:'sloh-drill',label:'✍️ Popis osoby · věty',regen:startSlohDrill,keepOrder:true})};
+  });
+}
+
+/* --- psaní slohu s kontrolou --- */
+const SLOH_PROMPTS=['Popiš svého nejlepšího kamaráda / svou nejlepší kamarádku.','Popiš své rodiče (¿Cómo son tus padres?).','Popiš svou babičku nebo svého dědečka.','Jaký je nebo jaký má být tvůj kluk / tvoje holka? (¿Cómo tiene que ser tu novio/a?)','Popiš známou osobnost – spolužáci hádají: ¿Adivináis quién es?','Popiš svého sourozence.'];
+const ADJ_M='alto|bajo|delgado|gordo|rubio|moreno|guapo|feo|simpatico|antipatico|perezoso|hablador|trabajador|curioso|divertido|tranquilo|ambicioso|apasionado|tonto|dinamico|aburrido|ruidoso|sordo|viejo|dramatico|cansado|contento|nervioso|preocupado|enamorado|casado|soltero';
+const ADJ_F='alta|baja|delgada|gorda|rubia|morena|guapa|fea|simpatica|antipatica|perezosa|habladora|trabajadora|curiosa|divertida|tranquila|ambiciosa|apasionada|tonta|dinamica|aburrida|ruidosa|sorda|vieja|dramatica|cansada|contenta|nerviosa|preocupada|enamorada|casada|soltera';
+const toF=w=>w==='hablador'?'habladora':w==='trabajador'?'trabajadora':w.replace(/o$/,'a');
+const toM=w=>w.replace(/ora$/,'or').replace(/a$/,'o');
+const accFix=x=>x.replace(/\besta\b/g,'está').replace(/\bestan\b/g,'están').replace(/\bsimpatic/g,'simpátic').replace(/\bantipatic/g,'antipátic').replace(/\bdinamic/g,'dinámic').replace(/\bdramatic/g,'dramátic').replace(/\bcastan/g,'castañ').replace(/\banos\b/g,'años');
+function analyzeSloh(raw){
+  const low=raw.toLowerCase(),t=fold(raw).replace(/\s+/g,' '),words=(raw.match(/[a-záéíóúüñ]+/gi)||[]).length,sents=raw.split(/[.!?]+/).filter(x=>x.trim().length>2).length;
+  const has=re=>re.test(t);
+  const checks=[
+    ['Úvod – kdo to je (se llama…)',has(/\b(se llama|me llamo|es mi|mi (mejor )?(amig|madre|padre|herman|abuel|novi|prim|profesor))/),'Začni: Mi mejor amiga se llama…'],
+    ['Věk – tiene … años',has(/\btiene .{1,25}\banos\b/),'Přidej: Tiene veinte años.'],
+    ['Postava – alto, bajo, delgado…',has(/\b(alt|baj|delgad|gord)[oa]s?\b/),'Přidej: Es alta y delgada.'],
+    ['Vlasy – pelo / cabello',has(/\b(pelo|cabello)\b|\b(rubi|moren)[oa]s?\b/),'Přidej: Tiene el pelo largo y liso.'],
+    ['Oči – ojos',has(/\bojos\b/),'Přidej: Tiene los ojos verdes.'],
+    ['Povaha – aspoň 2 vlastnosti',(t.match(/\b(simpatic|antipatic|amable|inteligente|trabajador|perezos|hablador|sociable|divertid|alegre|tranquil|ambicios|apasionad|dinamic|curios|tont|impuntual|ruidos|elegante)\w*/g)||[]).length>=2,'Přidej: Es muy simpático y trabajador, pero un poco perezoso.'],
+    ['Spojky – pero, porque, por eso, también',has(/\b(pero|porque|por eso|tambien)\b/),'Spoj věty: …, pero…  / …porque…'],
+    ['Zesilovač – muy, bastante, un poco, más bien',has(/\b(muy|bastante|un poco|mas bien)\b/),'Přidej: muy / bastante / un poco'],
+    ['Bonus: jak se má dnes (estar)',has(/\b(esta|estan) (muy |bastante |un poco )?(cansad|content|nervios|preocupad|enferm|trist|alegre|estresad|enamorad|de buen|de mal)/),'Přidej: Hoy está cansado porque…'],
+    ['Bonus: co má rád (le gusta)',has(/\b(le|les) gusta/),'Přidej: Le gusta leer.']];
+  const errs=[],add=(found,fix,why)=>errs.push({found,fix,why});let m;
+  const R=(re,fn)=>{re.lastIndex=0;while((m=re.exec(t)))fn(m)};
+  R(new RegExp(`\\b(esta|estan) (muy |bastante |un poco |mas bien )?((${ADJ_M.split('|').slice(0,23).join('|')}|${ADJ_F.split('|').slice(0,23).join('|')})s?)\\b`,'g'),m=>{if(!/^(moren|aburrid|tranquil)/.test(m[3]))add(m[0],m[0].replace(/^estan?/,x=>x==='esta'?'es':'son'),'vlastnost → ser (estar jen „dnes to tak vypadá“)')});
+  R(/\b(es|son) (muy |bastante |un poco )?((cansad|content|enferm|nervios|preocupad|estresad|enamorad)[oa]s?)\b/g,m=>add(m[0],m[0].replace(/^(es|son)/,x=>x==='es'?'está':'están'),'momentální stav → estar'));
+  R(/\b(es|esta|son) (\d+|[a-z]+|[a-z]+ y [a-z]+) anos\b/g,m=>add(m[0],'tiene … años','věk se říká s tener'));
+  R(/\b(tiene|tengo|tienen) (ojos|pelo|cabello)\b/g,m=>add(m[0],m[1]+' '+(m[2]==='ojos'?'los':'el')+' '+m[2],'po tener dej člen (nebo: es de '+m[2]+' …)'));
+  R(/\bojos (azul|verde|castano|negro|claro|gris)\b/g,m=>add(m[0],'ojos '+({azul:'azules',verde:'verdes',gris:'grises'}[m[1]]||m[1]+'s'),'oči jsou v mn. č. → přídavné jméno taky'));
+  R(/\b(pelo|cabello) (largos|cortos|lisos|rizados|rubios|castanos|negros|blancos)\b/g,m=>add(m[0],m[1]+' '+m[2].replace(/s$/,''),'el pelo je v j. č.'));
+  R(/\bmucho (alt|baj|delgad|gord|guap|simpatic|inteligent|trabajador|perezos|divertid|bonit|interesant|joven|amable)\w*/g,m=>add(m[0],m[0].replace('mucho','muy'),'muy + přídavné jméno'));
+  R(/\bmuy mucho\b/g,m=>add(m[0],'mucho','muy mucho neexistuje'));
+  R(/\b(usa|lleva|tiene) gafa\b/g,m=>add(m[0],m[1]+' gafas','brýle = las gafas (mn. č.)'));
+  R(/\bson (muy |bastante |un poco )?((alt|baj|delgad|gord|guap|simpatic|perezos|divertid|tranquil|rubi|moren)[oa])\b/g,m=>add(m[0],m[0]+'s','son → přídavné jméno v mn. č.'));
+  const fem=/\b(ella|mi (mejor )?(amiga|madre|abuela|hermana|novia|prima|tia|profesora)|mis (amigas|hermanas)|se llama [a-z]+a)\b/.test(t),masc=/\b(el es|mi (mejor )?(amigo|padre|abuelo|hermano|novio|primo|tio|profesor)\b|se llama (pablo|daniel|manuel|luis|carlos|ricardo|javier|juan|fernando|alejandro|petr|tomas|jakub|martin|josef|pavel|jan|david)\b)/.test(t);
+  if(fem!==masc){
+    const list=fem?ADJ_M:ADJ_F;
+    R(new RegExp(`\\b(es|esta) ((?:muy |bastante |un poco |mas bien )?(?:[a-z]+ y (?:muy |bastante |un poco )?)?)(${list})\\b`,'g'),m=>add(m[0],m[1]+' '+m[2]+(fem?toF(m[3]):toM(m[3])),`popisuješ ${fem?'ženu':'muže'} → shoda v rodě (zkontroluj)`));
+  }
+  const acc=[];[['anos','años'],['simpatico','simpático'],['simpatica','simpática'],['antipatico','antipático'],['dinamico','dinámico'],['dinamica','dinámica'],['dramatico','dramático'],['tambien','también'],['mas bien','más bien'],['castano','castaño'],['castanos','castaños'],['pequeno','pequeño'],['ingles','inglés'],['espanol','español'],['espanola','española'],['musica','música']].forEach(([a,b])=>{if(new RegExp(`(^|[^a-záéíóúñ])${a}([^a-záéíóúñ]|$)`).test(low))acc.push([a,b])});
+  if(/\?/.test(raw)&&!/¿/.test(raw))acc.push(['?','¿ … ?']);
+  if(raw.trim()&&!/[.!?]$/.test(raw.trim()))acc.push(['konec textu','tečka na konci']);
+  const uniq=[];const seen=new Set();errs.forEach(e=>{if(!seen.has(e.found)){seen.add(e.found);uniq.push({...e,fix:accFix(e.fix)})}});
+  return{words,sents,checks,errs:uniq,acc};
+}
+function openWriter(){
+  curLesson=null;D.sloh=D.sloh||{text:'',p:0};
+  $('#lTitle').textContent='✍️ Napiš sloh';
+  $('#lBody').innerHTML=`<div class="g">
+    <div class="lbl">Zadání</div><div class="lchips" id="wPrompts">${SLOH_PROMPTS.map((p,i)=>`<button type="button" data-p="${i}" class="${i===D.sloh.p?'on':''}">${esc(p)}</button>`).join('')}</div>
+    <div class="row" style="margin:14px 0 6px;justify-content:space-between"><span class="sub" id="wCount"></span><button class="linkbtn" id="wTahak" style="flex:none">📄 Tahák</button><button class="linkbtn" id="wModel" style="flex:none">🎲 Vzor</button></div>
+    <textarea id="wTxt" style="min-height:230px;font-size:max(16px,1.05rem)" placeholder="Mi mejor amigo se llama…" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">${esc(D.sloh.text)}</textarea>
+    ${charbarHTML()}
+    <div id="wRes"></div></div>`;
+  $('#lGo').textContent='Zkontrolovat sloh';
+  $('#lesson').hidden=false;document.body.classList.add('lock');$('#lBody').scrollTop=0;
+  const ta=$('#wTxt');bindCharbar($('#lBody'),()=>ta);
+  const cnt=()=>{const n=(ta.value.match(/[a-záéíóúüñ]+/gi)||[]).length;$('#wCount').textContent=`${n} slov · doporučeno 70–150`};cnt();
+  ta.oninput=()=>{D.sloh.text=ta.value;save();cnt()};
+  $$('#wPrompts button').forEach(b=>b.onclick=()=>{D.sloh.p=+b.dataset.p;save();$$('#wPrompts button').forEach(x=>x.classList.toggle('on',x===b))});
+  $('#wTahak').onclick=()=>openLesson('sloh');
+  $('#wModel').onclick=modelSheet;
+  $('#lGo').onclick=()=>{
+    if(ta.value.trim().length<20)return toast('Napiš aspoň pár vět');
+    const a=analyzeSloh(ta.value),ok=a.checks.filter(c=>c[1]).length,core=a.checks.slice(0,8).filter(c=>c[1]).length;
+    $('#wRes').innerHTML=`<div class="card"><h2>Výsledek kontroly</h2><div class="sub">${a.words} slov · ${a.sents} vět · obsah ${core}/8 + bonusy ${ok-core}/2 · ${a.errs.length?`<b style="color:var(--bad)">${a.errs.length} ${plural(a.errs.length,'možná chyba','možné chyby','možných chyb')}</b>`:'<b style="color:var(--good)">žádná typická chyba</b>'}</div>
+      <div class="gtitle">Obsah</div>${a.checks.map(c=>`<div class="mini"><span>${c[1]?'✅':'⬜'} ${esc(c[0])}</span><span>${c[1]?'':esc(c[2])}</span></div>`).join('')}
+      ${a.errs.length?`<div class="gtitle">Gramatika</div>${a.errs.map(e=>`<div class="mini"><span><s style="color:var(--bad)">${esc(e.found)}</s> → <b style="color:var(--good)">${esc(e.fix)}</b></span><span>${esc(e.why)}</span></div>`).join('')}`:''}
+      ${a.acc.length?`<div class="gtitle">Diakritika a pravopis</div>${a.acc.map(x=>`<div class="mini"><span><s style="color:var(--warn)">${esc(x[0])}</s> → <b>${esc(x[1])}</b></span><span></span></div>`).join('')}`:''}
+      <div class="sub" style="margin-top:12px">Automatická kontrola hledá typické chyby z lekcí 1–4. Nenajde všechno, takže si text ještě projdi podle „Kontroly před odevzdáním“ v taháku.</div></div>`;
+    $('#wRes').scrollIntoView({behavior:'smooth',block:'start'});
+  };
+}
+function slohCardHTML(home){
+  const n=D.words.filter(w=>w.lists.includes('b-sloh')).length,g=D.gram.sloh;
+  return `<div class="card testcard"><div class="row" style="align-items:flex-start"><div style="flex:3"><h2>✍️ Sloh: popis osoby</h2><div class="sub">Lekce 4 · ${n} slovíček · tahák, vzory, věty a kontrola slohu${g?` · cvičení nejlépe ${g.best} %`:''}</div></div>${home?'<button class="linkbtn" data-sloh="hide" style="flex:none">Skrýt</button>':''}</div>
+  <div class="tbtns"><button class="btn primary" data-sloh="write">✍️ Napiš sloh a nech si ho zkontrolovat</button>
+  <button class="btn" data-sloh="sheet">📄 Tahák a vzory</button><button class="btn" data-sloh="drill">🔁 Překládej věty</button>
+  <button class="btn" data-sloh="vocab">📗 Slovíčka</button><button class="btn" data-sloh="ex">✏️ Cvičení (35)</button>
+  <button class="btn" data-sloh="model" style="grid-column:1/-1">🎲 Náhodný vzorový popis</button></div></div>`;
+}
+function bindSloh(root){$$('[data-sloh]',root).forEach(b=>b.onclick=()=>{const k=b.dataset.sloh;
+  if(k==='hide'){D.settings.showSloh=false;save();toast('Kartu vrátíš v Nastavení');renderHome();return}
+  if(k==='write')openWriter();else if(k==='sheet')openLesson('sloh');else if(k==='drill')startSlohDrill();
+  else if(k==='vocab')startSession({src:'list:b-sloh'});else if(k==='model')modelSheet();
+  else if(k==='ex'){const L=LESSONS.find(l=>l.id==='sloh');const regen=()=>startGram([...parseEx(L),...parseEx(LESSONS.find(l=>l.id==='serestar4'))].sort(()=>Math.random()-.5).slice(0,35),{src:'lesson:sloh',lid:'sloh',label:'✍️ Sloh · cvičení',regen});regen()}})}
+
 /* --- časování --- */
 const PERS=['yo','tú','él / ella / usted','nosotros','vosotros','ellos / ustedes'];
 const IRR={pres:{},pret:{}};
@@ -5933,18 +6294,19 @@ function choiceUI(item,card){
 }
 
 /* --- záložka a lekce --- */
-const BOOK_ORDER=['T13','U','L1','L2','L3','L4','L5','L6','L7','R1','L8','L9','L10','L11','L12','L13','L14','R2','L15','L16','L17','L18','L19','L20','L21','R3','X'];
+const BOOK_ORDER=['SLOH','T13','U','L1','L2','L3','L4','L5','L6','L7','R1','L8','L9','L10','L11','L12','L13','L14','R2','L15','L16','L17','L18','L19','L20','L21','R3','X'];
 const gOpen=new Set();
-function bookTitle(k){if(k==='T13')return '🎯 Příprava na test · lekce 1–3';if(k==='U')return 'Úvod · výslovnost a přízvuk';if(k==='X')return 'Navíc';const b=BOOK.find(x=>x[0]===k);return b?b[2]:k}
+function bookTitle(k){if(k==='SLOH')return '✍️ Sloh · popis osoby (lekce 4)';if(k==='T13')return '🎯 Příprava na test · lekce 1–3';if(k==='U')return 'Úvod · výslovnost a přízvuk';if(k==='X')return 'Navíc';const b=BOOK.find(x=>x[0]===k);return b?b[2]:k}
 function renderGrammar(){
   const s=D.settings,done=LESSONS.filter(l=>D.gram[l.id]).length,tsel=new Set(s.conjTenses);
   const lcard=l=>{const g=D.gram[l.id],n=parseEx(l).length;return `<button class="gl" data-l="${l.id}"><span class="lemoji">${l.emoji}</span><span class="lbody2"><b>${l.title}</b><span>${l.intro}</span></span>${g?`<span class="badge ${g.best>=80?'ok':''}">${g.best} %</span>`:`<span class="badge">${n} cv.</span>`}</button>`};
-  const sec=k=>{const ls=LESSONS.filter(l=>l.book===k),list=listById('k-'+k),nw=list?D.words.filter(w=>w.lists.includes(list.id)).length:0;
+  const sec=k=>{const ls=LESSONS.filter(l=>l.book===k),list=listById(k==='SLOH'?'b-sloh':'k-'+k),nw=list?D.words.filter(w=>w.lists.includes(list.id)).length:0;
     if(!ls.length&&!list)return '';const dn=ls.filter(l=>D.gram[l.id]).length;
     return `<details class="grp" data-k="${k}" ${gOpen.has(k)?'open':''}><summary>${esc(bookTitle(k))}<span class="n">${ls.length?`${dn}/${ls.length}`:''}</span></summary><div class="grp-body">
       ${list?`<button class="gvoc" data-voc="${list.id}"><span>📗 Slovíčka lekce</span><span class="muted">${nw} ›</span></button>`:''}
       ${ls.map(lcard).join('')}</div></details>`};
   $('#view-gram').innerHTML=`<header class="top"><div><div class="sub">${done} z ${LESSONS.length} lekcí procvičeno</div><h1>Gramatika</h1></div></header>
+  ${slohCardHTML(false)}
   ${testCardHTML(false)}
   <div class="card"><h2>🔤 Trenažér časování</h2><div class="sub">Dostaneš sloveso a osobu, napíšeš správný tvar.</div>
     <div class="lbl">Časy (můžeš vybrat víc)</div><div class="lchips" id="tchips">${TENSES.map(([k,n])=>`<button type="button" data-t="${k}" class="${tsel.has(k)?'on':''}">${n}</button>`).join('')}</div>
@@ -5962,7 +6324,7 @@ function renderGrammar(){
   $('#gMix').onclick=()=>{const pool=LESSONS.filter(l=>D.gram[l.id]);const src=(pool.length>=2?pool:LESSONS);const regen=()=>startGram(shuffle(src.flatMap(parseEx)).slice(0,20),{src:'gmix',label:'🎲 Gramatický mix',regen});regen()};
   $$('.gl').forEach(b=>b.onclick=()=>openLesson(b.dataset.l));
   $$('[data-voc]').forEach(b=>b.onclick=()=>startSession({src:'list:'+b.dataset.voc}));
-  bindTest($('#view-gram'));
+  bindTest($('#view-gram'));bindSloh($('#view-gram'));
 }
 let curLesson=null;
 function lessonFoot(){if(!curLesson)return;const g=D.gram[curLesson.id],n=parseEx(curLesson).length;$('#lGo').textContent=`Procvičit (${n} cvičení)${g?` · nejlépe ${g.best} %`:''}`}
