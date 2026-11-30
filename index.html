@@ -68,7 +68,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 .kpi b{font-family:ui-rounded,-apple-system,sans-serif;font-size:1.6rem;display:block;line-height:1.1}
 .kpi span{font-size:.78rem;color:var(--muted);font-weight:600}
 .srcbtn{width:100%;text-align:left;display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);font-weight:650}
-.srcbtn .n{margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem}
+.srcbtn .n{margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem;flex:none;white-space:nowrap}
+.srcbtn .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qbtn{text-align:left;padding:14px;border-radius:18px;border:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;gap:2px}
 .qbtn b{font-size:.98rem}
@@ -164,6 +165,17 @@ mark{background:color-mix(in srgb,var(--warn) 45%,transparent);color:inherit;bor
 .opt-list button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .opt-list .n{margin-left:auto;color:var(--muted);font-size:.88rem}
 .gtitle{font-size:.85rem;font-weight:700;color:var(--muted);margin:16px 4px 8px}
+.gtitle.gt-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gbtn{border:0;background:none;color:var(--accent);font-weight:700;font-size:.85rem;padding:4px 6px;margin:-4px -6px}
+.opt-list .ck{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--border);display:grid;place-items:center;font-size:.75rem;font-weight:800;color:#fff;line-height:1}
+.opt-list button.on .ck{background:var(--accent);border-color:var(--accent)}
+.opt-list button.on .ck::after{content:'✓'}
+.opt-list .tx{display:flex;flex-direction:column;min-width:0}
+.opt-list .tx small{font-weight:500;color:var(--muted);font-size:.78rem;line-height:1.3;margin-top:2px}
+.selfoot{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));z-index:3;margin:16px -18px calc(-22px - env(safe-area-inset-bottom));padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.selfoot .sub{flex:1 1 100%}
+.selfoot .btn{padding:11px 14px}
+.selfoot .btn.primary{flex:1}
 #toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:11px 18px;border-radius:99px;font-weight:650;font-size:.92rem;opacity:0;transition:.25s;z-index:90;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
 /* dictionary */
@@ -3685,7 +3697,7 @@ dar una vuelta (por)|projít se (kudy), projet (co)`]
 /* ===================== ZÁKLAD ===================== */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const KEY='slovnik-es-v1', INTERVALS=[0,1,3,7,14,30];
-const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true,showSloh:true};
+const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',sel:null,conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true,showSloh:true};
 const memStore={};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return memStore[k]??null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){memStore[k]=v}}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3740,6 +3752,7 @@ function load(){
   if(!D.fixV){fixWords();D.fixV=1}
   if(!D.slohV){addSlohList();D.settings.showSloh=true;D.settings.showTest=false;D.slohV=1}
   if(!Array.isArray(D.settings.conjTenses))D.settings.conjTenses=D.settings.conjTense==='both'?['pres','pret']:[D.settings.conjTense||'pres'];
+  normSel();
   saveNow();
 }
 let saveT; function save(){clearTimeout(saveT); saveT=setTimeout(saveNow,200)}
@@ -3774,8 +3787,9 @@ function applyTheme(){
 }
 mq.addEventListener?.('change',()=>D&&applyTheme());
 let toastT; function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200)}
-function openSheet(html,mount){const sh=$('#sheet');$('#sheetBody').innerHTML=html;sh.hidden=false;$('.sheet-panel').scrollTop=0;requestAnimationFrame(()=>requestAnimationFrame(()=>sh.classList.add('open')));mount&&mount($('#sheetBody'))}
-function closeSheet(){const sh=$('#sheet'),pn=$('.sheet-panel');if(document.activeElement&&pn.contains(document.activeElement))document.activeElement.blur();pn.style.transition='';pn.style.transform='';$('#sheet .scrim').style.opacity='';sh.classList.remove('open');setTimeout(()=>{if(!sh.classList.contains('open'))sh.hidden=true},280)}
+let sheetOnClose=null;
+function openSheet(html,mount){sheetOnClose=null;const sh=$('#sheet');$('#sheetBody').innerHTML=html;sh.hidden=false;$('.sheet-panel').scrollTop=0;requestAnimationFrame(()=>requestAnimationFrame(()=>sh.classList.add('open')));mount&&mount($('#sheetBody'))}
+function closeSheet(){const sh=$('#sheet'),pn=$('.sheet-panel');if(document.activeElement&&pn.contains(document.activeElement))document.activeElement.blur();pn.style.transition='';pn.style.transform='';$('#sheet .scrim').style.opacity='';sh.classList.remove('open');setTimeout(()=>{if(!sh.classList.contains('open'))sh.hidden=true},280);const f=sheetOnClose;sheetOnClose=null;f&&f()}
 $('#sheet .scrim').onclick=closeSheet;
 $('#sheetX').onclick=closeSheet;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden){e.stopImmediatePropagation();closeSheet()}},true);
@@ -3867,17 +3881,22 @@ function grade(input,answer,go={}){
 function diffHTML(user,target){const{marks}=levMarks(user,target);return [...target].map((ch,i)=>marks[i]?`<mark>${esc(ch)}</mark>`:esc(ch)).join('')}
 
 /* ===================== VÝBĚR SLOV ===================== */
+const GROUPS=[['all','📚','Všechna slovíčka','celý slovník'],['due','🔁','K opakování dnes','podle plánu opakování'],['often','🎯','Často chybuju','aspoň 2 chyby z posledních 6 odpovědí nebo aspoň 30 % chyb'],['weak','❌','Neumím','poslední odpověď špatně nebo úspěšnost pod 50 %'],['unsure','🤔','Nejistá','umím jen napůl'],['new','🆕','Nová','ještě neprocvičená'],['recent7','⏱️','Chyby za 7 dní','špatně za poslední týden'],['star','⭐','Oblíbená','označená hvězdičkou']];
 function sources(){
-  const smart=[['all','📚','Všechna slovíčka'],['due','🔁','K opakování dnes'],['problem','⚠️','Neumím + nejistá'],['weak','❌','Neumím'],['unsure','🤔','Nejistá'],['new','🆕','Nová (neprocvičená)'],['star','⭐','Oblíbená']].map(([id,emoji,label])=>({id,emoji,label}));
+  const smart=GROUPS.map(([id,emoji,label,desc])=>({id,emoji,label,desc}));
+  smart.push({id:'problem',emoji:'⚠️',label:'Neumím + nejistá',hide:true});
   const lists=D.lists.map(l=>({id:'list:'+l.id,emoji:l.emoji||'📁',label:l.name,builtin:l.builtin,book:l.book}));
   return{smart,lists};
 }
 function srcInfo(id){const s=sources();return [...s.smart,...s.lists].find(x=>x.id===id)||s.smart[0]}
+const isOften=w=>{const t=w.c+w.a+w.w;return (w.recent||[]).filter(x=>x==='w').length>=2||(t>=3&&w.w/t>=.3)};
 function poolFor(src){
   const W=D.words;
   if(src.startsWith('list:')){const id=src.slice(5);return W.filter(w=>w.lists.includes(id))}
   switch(src){
     case 'due':return W.filter(isDue);
+    case 'often':return W.filter(isOften);
+    case 'recent7':{const t=Date.now()-7*864e5;return W.filter(w=>w.wt&&w.wt>=t)}
     case 'problem':return W.filter(w=>['weak','unsure'].includes(status(w)));
     case 'weak':return W.filter(w=>status(w)==='weak');
     case 'unsure':return W.filter(w=>status(w)==='unsure');
@@ -3885,6 +3904,28 @@ function poolFor(src){
     case 'star':return W.filter(w=>w.star);
     default:return W;
   }
+}
+/* výběr více zdrojů: seznamy/lekce se sčítají, automatické skupiny z nich filtrují */
+function normSel(){
+  const s=D.settings,ok=new Set(GROUPS.map(g=>g[0]));
+  let a=Array.isArray(s.sel)?s.sel:(s.source==='problem'?['weak','unsure']:[s.source||'all']);
+  a=[...new Set(a)].filter(x=>typeof x==='string'&&(x.startsWith('list:')?!!listById(x.slice(5)):ok.has(x)));
+  if(a.length>1)a=a.filter(x=>x!=='all');
+  if(!a.length)a=['all'];
+  s.sel=a;s.source=a[0];
+}
+function poolForSel(sel){
+  const L=sel.filter(x=>x.startsWith('list:')).map(x=>x.slice(5)),G=sel.filter(x=>!x.startsWith('list:')&&x!=='all');
+  let W=L.length?D.words.filter(w=>L.some(id=>w.lists.includes(id))):D.words;
+  if(G.length){const g=new Set(G.flatMap(x=>poolFor(x)));W=W.filter(w=>g.has(w))}
+  return W;
+}
+function selLabel(sel){
+  if(sel.length===1){const x=srcInfo(sel[0]);return{emoji:x.emoji,label:x.label}}
+  const L=sel.filter(x=>x.startsWith('list:')).map(x=>listById(x.slice(5))).filter(Boolean),G=sel.filter(x=>!x.startsWith('list:')&&x!=='all').map(srcInfo),parts=[];
+  if(L.length){const bk=L.every(l=>l.book);parts.push(bk&&L.length<=5?'Lekce '+L.map(l=>+l.id.replace(/\D/g,'')).sort((a,b)=>a-b).join(', '):bk?`${L.length} lekcí`:L.length===1?L[0].name:`${L.length} ${plural(L.length,'seznam','seznamy','seznamů')}`)}
+  if(G.length)parts.push(G.map(g=>g.label).join(' + '));
+  return{emoji:L.length?'📗':(G[0]?.emoji||'📚'),label:parts.join(' · ')||'Všechna slovíčka'};
 }
 function pickWords(pool,len){
   const n=len>0?Math.min(len,pool.length):pool.length;
@@ -3904,8 +3945,8 @@ function bindSegs(root,cb){$$('.seg[data-key]',root).forEach(seg=>{$$('button',s
 function renderHome(){
   const s=D.settings,t=D.days[dkey()]||{c:0,a:0,w:0},done=t.c+t.a+t.w,goal=s.dailyGoal,pct=Math.min(1,done/goal);
   const cs=countStatus(D.words),due=D.words.filter(isDue).length,prob=cs.weak+cs.unsure;
-  if(s.source.startsWith('list:')&&!listById(s.source.slice(5))) s.source='all';
-  const src=srcInfo(s.source),srcN=poolFor(s.source).length,wod=wordOfDay();
+  normSel();
+  const src=selLabel(s.sel),srcN=poolForSel(s.sel).length,wod=wordOfDay();
   const C=2*Math.PI*33;
   $('#view-home').innerHTML=`
   <header class="top"><div><div class="sub">${greeting()}</div><h1>Španělština</h1></div><div class="streak" title="Dní v řadě">🔥 ${streak()}</div></header>
@@ -3922,7 +3963,7 @@ function renderHome(){
   ${D.settings.showTest?testCardHTML(true):''}
   <div class="card">
     <div class="lbl">Co procvičit</div>
-    <button class="srcbtn" id="srcBtn"><span>${src.emoji}</span><span>${esc(src.label)}</span><span class="n">${srcN} ›</span></button>
+    <button class="srcbtn" id="srcBtn"><span>${src.emoji}</span><span class="lb">${esc(src.label)}</span><span class="n">${srcN} ›</span></button>
     <div class="lbl">Způsob</div>
     ${segHTML('mode',[['cards','🃏 Kartičky'],['type','⌨️ Psaní'],['choice','🔘 Výběr']])}
     <div class="lbl">Směr</div>
@@ -3946,37 +3987,55 @@ function renderHome(){
   if(wod) $('#wodSpk').onclick=()=>speak(wod.es);
 }
 function sourceSheet(){
-  const s=sources(),cur=D.settings.source;
-  const btn=x=>`<button data-src="${x.id}" class="${x.id===cur?'on':''}"><span>${x.emoji}</span><span>${esc(x.label)}</span><span class="n">${poolFor(x.id).length}</span></button>`;
-  const mine=s.lists.filter(x=>!x.builtin),book=s.lists.filter(x=>x.book),themes=s.lists.filter(x=>x.builtin&&!x.book);
+  normSel();
+  const s=sources();
+  const btn=x=>`<button type="button" data-src="${esc(x.id)}" aria-pressed="false"><span class="ck"></span><span>${x.emoji}</span><span class="tx"><span>${esc(x.label)}</span>${x.desc?`<small>${esc(x.desc)}</small>`:''}</span><span class="n">${poolFor(x.id).length}</span></button>`;
+  const mine=s.lists.filter(x=>!x.builtin),book=s.lists.filter(x=>x.book),themes=s.lists.filter(x=>x.builtin&&!x.book),bookIds=book.map(x=>x.id);
   openSheet(`<h3>Co procvičit</h3>
-    <div class="opt-list">${s.smart.map(btn).join('')}</div>
+    <div class="sub" style="padding:0 4px">Zaškrtni jednu nebo víc položek. Lekce a seznamy se sčítají, automatická skupina z nich vybere jen svá slova (třeba lekce 1–3 + Často chybuju = chyby z lekcí 1–3).</div>
+    <div class="gtitle">Automatické skupiny</div>
+    <div class="opt-list">${s.smart.filter(x=>!x.hide).map(btn).join('')}</div>
     <div class="gtitle">Moje seznamy</div>
     ${mine.length?`<div class="opt-list">${mine.map(btn).join('')}</div>`:`<div class="sub" style="padding:0 4px">Zatím žádné. Vytvoř si seznam v záložce Slovník → Seznamy.</div>`}
-    ${book.length?`<div class="gtitle">Učebnice – lekce</div><div class="opt-list">${book.map(btn).join('')}</div>`:''}
-    <div class="gtitle">Témata</div><div class="opt-list">${themes.map(btn).join('')}</div>`,
-  r=>$$('[data-src]',r).forEach(b=>b.onclick=()=>{D.settings.source=b.dataset.src;save();closeSheet();renderHome()}));
+    ${book.length?`<div class="gtitle gt-row"><span>Učebnice – lekce</span><button type="button" class="gbtn" id="selBook">Vybrat vše</button></div><div class="opt-list">${book.map(btn).join('')}</div>`:''}
+    <div class="gtitle">Témata</div><div class="opt-list">${themes.map(btn).join('')}</div>
+    <div class="selfoot"><div class="sub" id="selN"></div><button type="button" class="btn ghost" id="selClr">Zrušit výběr</button><button type="button" class="btn primary" id="selOk">Hotovo</button></div>`,
+  r=>{
+    const upd=()=>{const sel=D.settings.sel,n=poolForSel(sel).length;
+      $$('[data-src]',r).forEach(b=>{const on=sel.includes(b.dataset.src);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+      $('#selN',r).innerHTML=`Vybráno: <b>${n}</b> ${plural(n,'slovíčko','slovíčka','slovíček')}`;
+      if($('#selBook',r))$('#selBook',r).textContent=bookIds.every(id=>sel.includes(id))?'Zrušit vše':'Vybrat vše'};
+    const set=a=>{D.settings.sel=a;normSel();save();upd()};
+    $$('[data-src]',r).forEach(b=>b.onclick=()=>{const id=b.dataset.src,a=D.settings.sel;set(a.includes(id)?a.filter(x=>x!==id):id==='all'?['all']:[...a.filter(x=>x!=='all'),id])});
+    if($('#selBook',r))$('#selBook',r).onclick=()=>{const a=D.settings.sel.filter(x=>!bookIds.includes(x));set(bookIds.every(id=>D.settings.sel.includes(id))?a:[...a.filter(x=>x!=='all'),...bookIds])};
+    $('#selClr',r).onclick=()=>set(['all']);
+    $('#selOk',r).onclick=closeSheet;
+    sheetOnClose=()=>{if(tab==='home')renderHome()};
+    upd();
+  });
 }
 
 /* ===================== PROCVIČOVÁNÍ ===================== */
 let S=null;
 const lbl=l=>l==='es'?'🇪🇸 Španělsky':'🇨🇿 Česky';
 function startSession(o={}){
-  const s=D.settings,src=o.src||s.source,mode=o.mode||s.mode,dir=o.dir||s.dir,len=o.len??s.len;
-  const pool=o.words||poolFor(src);
-  if(!pool.length) return toast(src==='due'?'Dnes nic k opakování nečeká 👌':'V tomto výběru nejsou žádná slovíčka');
+  const s=D.settings,mode=o.mode||s.mode,dir=o.dir||s.dir,len=o.len??s.len;
+  let src=o.src||'',sel=o.sel?[...o.sel]:null,label=o.label||'';
+  if(!o.words){if(src)label=srcInfo(src).label;else{if(!sel){normSel();sel=[...s.sel]}src='sel';label=selLabel(sel).label}}
+  const pool=o.words||(src==='sel'?poolForSel(sel):poolFor(src));
+  if(!pool.length) return toast(src==='due'||(sel&&sel.length===1&&sel[0]==='due')?'Dnes nic k opakování nečeká 👌':'V tomto výběru nejsou žádná slovíčka');
   if(mode==='choice'&&D.words.length<4) return toast('Pro výběr ze 4 potřebuješ aspoň 4 slovíčka');
   const words=pickWords(pool,len);
-  S={mode,src,dir,items:words.map(w=>({w,dir:dir==='mix'?(Math.random()<.5?'es-cz':'cz-es'):dir})),i:0,cnt:{c:0,a:0,w:0},results:[],undo:null,busy:false,t:Date.now(),retry:!!o.words};
+  S={mode,src,sel,label,dir,items:words.map(w=>({w,dir:dir==='mix'?(Math.random()<.5?'es-cz':'cz-es'):dir})),i:0,cnt:{c:0,a:0,w:0},results:[],undo:null,busy:false,t:Date.now(),retry:!!o.words};
   $('#practice').hidden=false; document.body.classList.add('lock');
   updateScore(); renderItem();
 }
 function updateScore(){if(!S)return;$('#scC').textContent=S.cnt.c;$('#scA').textContent=S.cnt.a;$('#scW').textContent=S.cnt.w;$('#pUndo').disabled=!S.undo||S.mode!=='cards'}
 function record(item,res){
   const w=item.w;
-  S.undo={item,res,idx:S.i,snap:w?{c:w.c,a:w.a,w:w.w,box:w.box,due:w.due,recent:[...w.recent],last:w.last}:null};
+  S.undo={item,res,idx:S.i,snap:w?{c:w.c,a:w.a,w:w.w,box:w.box,due:w.due,recent:[...w.recent],last:w.last,wt:w.wt}:null};
   if(w){
-    w[res]++; w.recent=[...w.recent,res].slice(-6); w.last=res;
+    w[res]++; if(res==='w')w.wt=Date.now(); w.recent=[...w.recent,res].slice(-6); w.last=res;
     w.box=res==='c'?Math.min(5,w.box+1):res==='w'?0:Math.max(0,w.box-1);
     w.due=Date.now()+INTERVALS[w.box]*864e5;
   }
@@ -3986,7 +4045,7 @@ function record(item,res){
 }
 function unrecord(){
   if(!S||!S.undo) return null;
-  const{item,res,idx,snap}=S.undo; if(item.w)Object.assign(item.w,snap);
+  const{item,res,idx,snap}=S.undo; if(item.w){Object.assign(item.w,snap);if(snap.wt===undefined)delete item.w.wt}
   const d=D.days[dkey()]; if(d&&d[res]>0)d[res]--;
   S.cnt[res]--; S.results.pop(); S.undo=null; save(); updateScore(); return idx;
 }
@@ -4151,9 +4210,9 @@ function finish(){
     <button class="btn block" id="rAgain" style="margin-top:10px">Nové kolo</button>
     <button class="btn ghost block" id="rDone">Hotovo</button>
   </div>`;
-  const mode=S.mode,src=S.src,dir=S.dir,regen=S.regen,label=S.label;
-  if(miss.length)$('#rMiss').onclick=()=>isG?startGram(miss.map(r=>r.item),{src,label,regen,retry:true}):startSession({words:miss.map(r=>r.w),len:0,mode,dir,src});
-  $('#rAgain').onclick=()=>isG?regen():startSession({src,mode,dir});
+  const mode=S.mode,src=S.src,sel=S.sel,dir=S.dir,regen=S.regen,label=S.label;
+  if(miss.length)$('#rMiss').onclick=()=>isG?startGram(miss.map(r=>r.item),{src,label,regen,retry:true}):startSession({words:miss.map(r=>r.w),len:0,mode,dir,src,sel,label});
+  $('#rAgain').onclick=()=>isG?regen():startSession(sel?{sel,mode,dir}:{src,mode,dir});
   $('#rDone').onclick=closePractice;
 }
 document.addEventListener('keydown',e=>{
@@ -4283,7 +4342,7 @@ function editSheet(id){
     $('#eSpk').onclick=()=>speak($('#eEs').value||w.es);
     $('#eSave').onclick=()=>{const es=$('#eEs').value.trim(),cz=$('#eCz').value.trim();if(!es||!cz)return toast('Vyplň španělsky i česky');Object.assign(w,{es,cz,note:$('#eNote').value.trim(),lists:chosenLists(r)});save();closeSheet();toast('Uloženo ✓');renderCurrent()};
     $('#eDel').onclick=()=>{if(!confirm(`Smazat „${w.es}“?`))return;D.words=D.words.filter(x=>x!==w);save();closeSheet();toast('Smazáno');renderCurrent()};
-    if($('#eReset'))$('#eReset').onclick=()=>{Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null});save();closeSheet();toast('Statistika vynulována');renderCurrent()};
+    if($('#eReset'))$('#eReset').onclick=()=>{Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null,wt:0});save();closeSheet();toast('Statistika vynulována');renderCurrent()};
   });
 }
 function parseBulk(txt){
@@ -4353,13 +4412,13 @@ function listSheet(id){
     $('#lSave').onclick=()=>{const n=$('#lName').value.trim();if(!n)return;l.name=n;l.emoji=$('#lEmoji').value.trim()||'📁';save();closeSheet();renderDict()};
     $('#lBulk').onclick=()=>bulkSheet(id);
     $('#lShow').onclick=()=>{closeSheet();dict.tab='words';dict.filter='l:'+id;renderDict()};
-    $('#lReset').onclick=()=>{if(!confirm('Vynulovat statistiku všech slovíček v seznamu?'))return;D.words.forEach(w=>{if(w.lists.includes(id))Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null})});save();closeSheet();toast('Vynulováno');renderDict()};
+    $('#lReset').onclick=()=>{if(!confirm('Vynulovat statistiku všech slovíček v seznamu?'))return;D.words.forEach(w=>{if(w.lists.includes(id))Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null,wt:0})});save();closeSheet();toast('Vynulováno');renderDict()};
     $('#lDel').onclick=()=>{if(!confirm(`Smazat seznam „${l.name}“?`))return;
       const alsoWords=confirm('Smazat i slovíčka, která nejsou v žádném jiném seznamu?\n\nOK = smazat i je, Zrušit = ponechat je ve slovníku');
       const was=new Set(D.words.filter(w=>w.lists.includes(id)).map(w=>w.id));
       D.words.forEach(w=>w.lists=w.lists.filter(x=>x!==id));
       if(alsoWords)D.words=D.words.filter(w=>w.lists.length||!was.has(w.id));
-      D.lists=D.lists.filter(x=>x!==l);if(D.settings.source==='list:'+id)D.settings.source='all';save();closeSheet();toast('Seznam smazán');renderDict()};
+      D.lists=D.lists.filter(x=>x!==l);D.settings.sel=(D.settings.sel||[]).filter(x=>x!=='list:'+id);normSel();save();closeSheet();toast('Seznam smazán');renderDict()};
   });
 }
 
@@ -4392,7 +4451,7 @@ function renderStats(){
   ${grp('unsure','Nejistá','🤔',(a,b)=>accW(a)-accW(b))}
   ${grp('known','Umím','✅',(a,b)=>b.c-a.c)}
   ${top.length?`<div class="card"><h2>Nejčastější chyby</h2>${top.map(w=>`<div class="mini"><span><b>${esc(w.es)}</b> <span class="muted">– ${esc(w.cz)}</span></span><span>${w.w}× špatně</span></div>`).join('')}<button class="btn block" id="topPrac" style="margin-top:10px">▶ Procvičit tyto</button></div>`:''}
-  ${D.sessions.length?`<div class="card"><h2>Poslední kola</h2>${D.sessions.slice(0,10).map(s=>{const t=s.c+s.a+s.w;return `<div class="sess"><span>${new Date(s.t).toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric'})} ${new Date(s.t).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})} · ${MODE[s.mode]||''}${s.label?esc(s.label):''}${s.retry?' · chyby':''}</span><b>${s.c}/${t} ${t?`(${Math.round((s.c+.5*s.a)/t*100)} %)`:''}</b></div>`}).join('')}</div>`:''}`;
+  ${D.sessions.length?`<div class="card"><h2>Poslední kola</h2>${D.sessions.slice(0,10).map(s=>{const t=s.c+s.a+s.w;return `<div class="sess"><span>${new Date(s.t).toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric'})} ${new Date(s.t).toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'})} · ${[MODE[s.mode],s.label&&esc(s.label)].filter(Boolean).join(' · ')}${s.retry?' · chyby':''}</span><b>${s.c}/${t} ${t?`(${Math.round((s.c+.5*s.a)/t*100)} %)`:''}</b></div>`}).join('')}</div>`:''}`;
   $$('[data-prac]').forEach(b=>b.onclick=()=>startSession({src:b.dataset.prac,len:0}));
   if($('#topPrac'))$('#topPrac').onclick=()=>startSession({words:top,len:0});
 }
@@ -4439,7 +4498,7 @@ function renderSettings(){
   $('#exp').onclick=exportData;
   $('#imp').onclick=()=>$('#importFile').click();
   $('#merge').onclick=()=>{const s2=buildSeed();let a=0;s2.lists.forEach(l=>{if(!listById(l.id))D.lists.push(l)});s2.words.forEach(w=>{const ex=D.words.find(x=>x.es.toLowerCase()===w.es.toLowerCase());if(!ex){D.words.push(w);a++}else w.lists.forEach(l=>{if(!ex.lists.includes(l))ex.lists.push(l)})});save();toast(a?`Doplněno ${a} slovíček`:'Nic nechybělo');renderCurrent()};
-  $('#resetStats').onclick=()=>{if(!confirm('Vynulovat všechny statistiky? Slovíčka a seznamy zůstanou.'))return;D.words.forEach(w=>Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null}));D.days={};D.sessions=[];D.gram={};save();toast('Statistiky vynulovány')};
+  $('#resetStats').onclick=()=>{if(!confirm('Vynulovat všechny statistiky? Slovíčka a seznamy zůstanou.'))return;D.words.forEach(w=>Object.assign(w,{c:0,a:0,w:0,box:0,due:0,recent:[],last:null,wt:0}));D.days={};D.sessions=[];D.gram={};save();toast('Statistiky vynulovány')};
   $('#wipe').onclick=()=>{if(!confirm('Opravdu smazat úplně vše včetně vlastních slovíček? Obnoví se výchozí slovník.'))return;const st=D.settings;const s2=buildSeed();D={v:1,words:s2.words,lists:s2.lists,settings:st,days:{},sessions:[],gram:{},bookV:1};saveNow();toast('Hotovo, začínáš znovu');renderCurrent()};
 }
 async function exportData(){
@@ -4455,7 +4514,7 @@ $('#importFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.words)||!Array.isArray(d.lists))throw 0;
     if(!confirm(`Záloha obsahuje ${d.words.length} slovíček. Nahradit současná data?`))return;
-    D=d;D.gram=d.gram||{};if(!D.bookV){mergeBook();D.bookV=1}D.settings={...DEF,...(d.settings||{})};D.days=d.days||{};D.sessions=d.sessions||[];saveNow();applyTheme();toast('Obnoveno ze zálohy ✓');renderCurrent()}
+    D=d;D.gram=d.gram||{};if(!D.bookV){mergeBook();D.bookV=1}D.settings={...DEF,...(d.settings||{})};D.days=d.days||{};D.sessions=d.sessions||[];D.lists=D.lists||[];normSel();saveNow();applyTheme();toast('Obnoveno ze zálohy ✓');renderCurrent()}
   catch(_){toast('Tohle není platná záloha slovníku')}
   finally{e.target.value=''}
 };
