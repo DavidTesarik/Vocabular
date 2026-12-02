@@ -3697,7 +3697,7 @@ dar una vuelta (por)|projít se (kudy), projet (co)`]
 /* ===================== ZÁKLAD ===================== */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const KEY='slovnik-es-v1', INTERVALS=[0,1,3,7,14,30];
-const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',sel:null,conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true,showSloh:true};
+const DEF={theme:'auto',fontScale:1,smart:true,ignoreArticles:true,tolerant:false,autoSpeak:false,ttsRate:0.9,dailyGoal:20,mode:'cards',dir:'es-cz',len:20,source:'all',sel:null,conjTense:'pres',conjTenses:['pres'],conjSet:'reg',vosotros:true,showTest:true,showSloh:true,showSlohCasa:true};
 const memStore={};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return memStore[k]??null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){memStore[k]=v}}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3751,6 +3751,7 @@ function load(){
   if(!D.bookV){mergeBook();D.bookV=1}
   if(!D.fixV){fixWords();D.fixV=1}
   if(!D.slohV){addSlohList();D.settings.showSloh=true;D.settings.showTest=false;D.slohV=1}
+  if(!D.slohCasaV){addSlohCasaList();D.settings.showSlohCasa=true;D.settings.showSloh=false;D.slohCasaV=1}
   if(!Array.isArray(D.settings.conjTenses))D.settings.conjTenses=D.settings.conjTense==='both'?['pres','pret']:[D.settings.conjTense||'pres'];
   normSel();
   saveNow();
@@ -3959,6 +3960,7 @@ function renderHome(){
     <div class="kpi"><b style="color:var(--good)">${cs.known}</b><span>umím</span></div>
     <div class="kpi"><b style="color:var(--accent)">${due}</b><span>k opakování</span></div>
   </div>
+  ${D.settings.showSlohCasa?slohCasaCardHTML(true):''}
   ${D.settings.showSloh?slohCardHTML(true):''}
   ${D.settings.showTest?testCardHTML(true):''}
   <div class="card">
@@ -3981,7 +3983,7 @@ function renderHome(){
   ${wod?`<div class="card wod tile"><div style="opacity:.85;font-size:.9rem">Slovo dne</div><div class="w">${esc(wod.es)}</div><div>${esc(wod.cz)}</div><button class="spk" id="wodSpk" aria-label="Přehrát">🔊</button></div>`:''}`;
   bindSegs($('#view-home'));
   $('#srcBtn').onclick=sourceSheet;
-  bindTest($('#view-home'));bindSloh($('#view-home'));
+  bindTest($('#view-home'));bindSloh($('#view-home'));bindSlohCasa($('#view-home'));
   $('#startBtn').onclick=()=>startSession();
   $$('.qbtn').forEach(b=>b.onclick=()=>startSession({src:b.dataset.q}));
   if(wod) $('#wodSpk').onclick=()=>speak(wod.es);
@@ -4469,6 +4471,7 @@ function renderSettings(){
   </div>
   <div class="set-title">Procvičování</div>
   <div class="set-group">
+    <div class="set-row"><div><div class="t">Karta „Sloh: popis bytu“</div><div class="d">Zobrazit na úvodní obrazovce</div></div>${sw('showSlohCasa')}</div>
     <div class="set-row"><div><div class="t">Karta „Sloh: popis osoby“</div><div class="d">Zobrazit na úvodní obrazovce</div></div>${sw('showSloh')}</div>
     <div class="set-row"><div><div class="t">Karta „Test z lekcí 1–3“</div><div class="d">Zobrazit na úvodní obrazovce</div></div>${sw('showTest')}</div>
     <div class="set-row"><div><div class="t">Chytré opakování</div><div class="d">Častěji dává slova, co neumíš nebo dlouho neviděl</div></div>${sw('smart')}</div>
@@ -4514,7 +4517,7 @@ $('#importFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.words)||!Array.isArray(d.lists))throw 0;
     if(!confirm(`Záloha obsahuje ${d.words.length} slovíček. Nahradit současná data?`))return;
-    D=d;D.gram=d.gram||{};if(!D.bookV){mergeBook();D.bookV=1}D.settings={...DEF,...(d.settings||{})};D.days=d.days||{};D.sessions=d.sessions||[];D.lists=D.lists||[];normSel();saveNow();applyTheme();toast('Obnoveno ze zálohy ✓');renderCurrent()}
+    D=d;D.gram=d.gram||{};if(!D.bookV){mergeBook();D.bookV=1}D.settings={...DEF,...(d.settings||{})};D.days=d.days||{};D.sessions=d.sessions||[];D.lists=D.lists||[];if(!D.slohCasaV){addSlohCasaList();D.settings.showSlohCasa=true;D.settings.showSloh=false;D.slohCasaV=1}normSel();saveNow();applyTheme();toast('Obnoveno ze zálohy ✓');renderCurrent()}
   catch(_){toast('Tohle není platná záloha slovníku')}
   finally{e.target.value=''}
 };
@@ -6178,31 +6181,34 @@ function analyzeSloh(raw){
   const uniq=[];const seen=new Set();errs.forEach(e=>{if(!seen.has(e.found)){seen.add(e.found);uniq.push({...e,fix:accFix(e.fix)})}});
   return{words,sents,checks,errs:uniq,acc};
 }
-function openWriter(){
-  curLesson=null;D.sloh=D.sloh||{text:'',p:0};
-  $('#lTitle').textContent='✍️ Napiš sloh';
+function writerCfg(kind){return kind==='casa'
+  ?{store:'slohCasa',title:'🏠 Napiš sloh: popis bytu / domu',prompts:CASA_PROMPTS,ph:'Vivo en un piso en…',analyze:analyzeCasa,core:10,tahak:'slohcasa',model:casaModelSheet,foot:'z lekce 5 (bydlení: hay × está, ser × estar, předložky místa, patra, shoda)'}
+  :{store:'sloh',title:'✍️ Napiš sloh',prompts:SLOH_PROMPTS,ph:'Mi mejor amigo se llama…',analyze:analyzeSloh,core:8,tahak:'sloh',model:modelSheet,foot:'z lekcí 1–4'}}
+function openWriter(kind){
+  const C=writerCfg(kind);curLesson=null;const W=D[C.store]=D[C.store]||{text:'',p:0};
+  $('#lTitle').textContent=C.title;
   $('#lBody').innerHTML=`<div class="g">
-    <div class="lbl">Zadání</div><div class="lchips" id="wPrompts">${SLOH_PROMPTS.map((p,i)=>`<button type="button" data-p="${i}" class="${i===D.sloh.p?'on':''}">${esc(p)}</button>`).join('')}</div>
+    <div class="lbl">Zadání</div><div class="lchips" id="wPrompts">${C.prompts.map((p,i)=>`<button type="button" data-p="${i}" class="${i===W.p?'on':''}">${esc(p)}</button>`).join('')}</div>
     <div class="row" style="margin:14px 0 6px;justify-content:space-between"><span class="sub" id="wCount"></span><button class="linkbtn" id="wTahak" style="flex:none">📄 Tahák</button><button class="linkbtn" id="wModel" style="flex:none">🎲 Vzor</button></div>
-    <textarea id="wTxt" style="min-height:230px;font-size:max(16px,1.05rem)" placeholder="Mi mejor amigo se llama…" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">${esc(D.sloh.text)}</textarea>
+    <textarea id="wTxt" style="min-height:230px;font-size:max(16px,1.05rem)" placeholder="${C.ph}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">${esc(W.text)}</textarea>
     ${charbarHTML()}
     <div id="wRes"></div></div>`;
   $('#lGo').textContent='Zkontrolovat sloh';
   $('#lesson').hidden=false;document.body.classList.add('lock');$('#lBody').scrollTop=0;
   const ta=$('#wTxt');bindCharbar($('#lBody'),()=>ta);
   const cnt=()=>{const n=(ta.value.match(/[a-záéíóúüñ]+/gi)||[]).length;$('#wCount').textContent=`${n} slov · doporučeno 70–150`};cnt();
-  ta.oninput=()=>{D.sloh.text=ta.value;save();cnt()};
-  $$('#wPrompts button').forEach(b=>b.onclick=()=>{D.sloh.p=+b.dataset.p;save();$$('#wPrompts button').forEach(x=>x.classList.toggle('on',x===b))});
-  $('#wTahak').onclick=()=>openLesson('sloh');
-  $('#wModel').onclick=modelSheet;
+  ta.oninput=()=>{W.text=ta.value;save();cnt()};
+  $$('#wPrompts button').forEach(b=>b.onclick=()=>{W.p=+b.dataset.p;save();$$('#wPrompts button').forEach(x=>x.classList.toggle('on',x===b))});
+  $('#wTahak').onclick=()=>openLesson(C.tahak);
+  $('#wModel').onclick=C.model;
   $('#lGo').onclick=()=>{
     if(ta.value.trim().length<20)return toast('Napiš aspoň pár vět');
-    const a=analyzeSloh(ta.value),ok=a.checks.filter(c=>c[1]).length,core=a.checks.slice(0,8).filter(c=>c[1]).length;
-    $('#wRes').innerHTML=`<div class="card"><h2>Výsledek kontroly</h2><div class="sub">${a.words} slov · ${a.sents} vět · obsah ${core}/8 + bonusy ${ok-core}/2 · ${a.errs.length?`<b style="color:var(--bad)">${a.errs.length} ${plural(a.errs.length,'možná chyba','možné chyby','možných chyb')}</b>`:'<b style="color:var(--good)">žádná typická chyba</b>'}</div>
+    const a=C.analyze(ta.value),ok=a.checks.filter(c=>c[1]).length,core=a.checks.slice(0,C.core).filter(c=>c[1]).length;
+    $('#wRes').innerHTML=`<div class="card"><h2>Výsledek kontroly</h2><div class="sub">${a.words} slov · ${a.sents} vět · obsah ${core}/${C.core} + bonusy ${ok-core}/${a.checks.length-C.core} · ${a.errs.length?`<b style="color:var(--bad)">${a.errs.length} ${plural(a.errs.length,'možná chyba','možné chyby','možných chyb')}</b>`:'<b style="color:var(--good)">žádná typická chyba</b>'}</div>
       <div class="gtitle">Obsah</div>${a.checks.map(c=>`<div class="mini"><span>${c[1]?'✅':'⬜'} ${esc(c[0])}</span><span>${c[1]?'':esc(c[2])}</span></div>`).join('')}
       ${a.errs.length?`<div class="gtitle">Gramatika</div>${a.errs.map(e=>`<div class="mini"><span><s style="color:var(--bad)">${esc(e.found)}</s> → <b style="color:var(--good)">${esc(e.fix)}</b></span><span>${esc(e.why)}</span></div>`).join('')}`:''}
       ${a.acc.length?`<div class="gtitle">Diakritika a pravopis</div>${a.acc.map(x=>`<div class="mini"><span><s style="color:var(--warn)">${esc(x[0])}</s> → <b>${esc(x[1])}</b></span><span></span></div>`).join('')}`:''}
-      <div class="sub" style="margin-top:12px">Automatická kontrola hledá typické chyby z lekcí 1–4. Nenajde všechno, takže si text ještě projdi podle „Kontroly před odevzdáním“ v taháku.</div></div>`;
+      <div class="sub" style="margin-top:12px">Automatická kontrola hledá typické chyby ${C.foot}. Nenajde všechno, takže si text ještě projdi podle „Kontroly před odevzdáním“ v taháku.</div></div>`;
     $('#wRes').scrollIntoView({behavior:'smooth',block:'start'});
   };
 }
@@ -6219,6 +6225,579 @@ function bindSloh(root){$$('[data-sloh]',root).forEach(b=>b.onclick=()=>{const k
   if(k==='write')openWriter();else if(k==='sheet')openLesson('sloh');else if(k==='drill')startSlohDrill();
   else if(k==='vocab')startSession({src:'list:b-sloh'});else if(k==='model')modelSheet();
   else if(k==='ex'){const L=LESSONS.find(l=>l.id==='sloh');const regen=()=>startGram([...parseEx(L),...parseEx(LESSONS.find(l=>l.id==='serestar4'))].sort(()=>Math.random()-.5).slice(0,35),{src:'lesson:sloh',lid:'sloh',label:'✍️ Sloh · cvičení',regen});regen()}})}
+
+/* ===================== SLOH: POPIS BYTU / DOMU (lekce 5) ===================== */
+const LGO=(id,t)=>`<a href="#" onclick="openLesson('${id}');return false">${t}</a>`;
+/* hay × está – samostatná sada cvičení (je i v lekci casa5 a v drilu „📍 Hay × está“) */
+const CASA_HAY_EX=`En mi piso ___ dos dormitorios.|hay|hay;están|počet (dos) → hay
+El salón ___ al lado de la cocina.|está|hay;está|el salón = konkrétní místnost → está
+En la cocina ___ una mesa y cuatro sillas.|hay|hay;están|una mesa = něco nového → hay
+Mis libros ___ en la estantería.|están|hay;están|mis libros → están (mn. č.)
+No ___ ascensor.|hay|hay;está|zápor bez členu → no hay
+¿Dónde ___ el cuarto de baño?|está|hay;está|ptáš se kde je ten konkrétní → está
+En mi habitación ___ una cama y un armario.|hay|hay;están|una cama, un armario → hay
+La cama ___ al lado de la ventana.|está|hay;está|la cama (už známá) → está
+Los dormitorios ___ al fondo del pasillo.|están|hay;están|los dormitorios → están (mn. č.)
+En el salón ___ muchas plantas.|hay|hay;están|muchas → hay
+Las plantas ___ en la terraza.|están|hay;están|las plantas → están
+En mi barrio no ___ supermercado.|hay|hay;está|zápor bez členu → no hay
+Mi piso ___ en el centro de Praga.|está|hay;está|mi piso → está
+Cerca de mi casa ___ un parque.|hay|hay;está|un parque = nějaký → hay
+El parque ___ detrás de mi casa.|está|hay;está|el parque (už známý) → está
+En el baño ___ una ducha pero no ___ bañera.|hay … hay|hay … hay;está … está|una ducha / bez členu → hay
+Mis padres ___ en el jardín.|están|hay;están|mis padres → están
+¿___ un garaje en tu casa?|Hay|Hay;Está|je tam nějaká garáž? → hay
+¿Dónde ___ las llaves?|están|hay;están|las llaves → están
+En la planta baja ___ un trastero.|hay|hay;está|un trastero → hay
+Která věta je správně?|En el salón hay un sofá.|En el salón hay el sofá.;En el salón hay un sofá.;En el salón está un sofá.|hay + un / una
+Která věta je správně?|El sofá está delante de la ventana.|El sofá hay delante de la ventana.;Hay el sofá delante de la ventana.;El sofá está delante de la ventana.|el sofá → está
+Která věta je správně?|En mi piso hay dos dormitorios.|En mi piso están dos dormitorios.;En mi piso hay dos dormitorios.;En mi piso son dos dormitorios.|dos → hay
+Která věta je správně?|Mi cama está al lado de la ventana.|Hay mi cama al lado de la ventana.;Mi cama está al lado de la ventana.;Mi cama hay al lado de la ventana.|mi cama → está`;
+LESSONS.push({id:'casa5',emoji:'🏠',book:'L5',level:'A1',title:'Hay × está, předložky místa',intro:'hay un sofá × el sofá está…, es grande × está en el centro, el tercer piso.',
+html:[H('Hay × está'),T('HAY = je tam (něco nového)|ESTÁ / ESTÁN = kde to je (známá věc)',`
+hay + <b>un / una / unos / unas</b>: hay un sofá|<b>el / la / los / las</b> + está(n): el sofá está…
+hay + <b>číslo</b>: hay dos dormitorios|<b>mi / tu / su</b> + está(n): mi cuarto está…
+hay + <b>mucho / poco</b>: hay muchas plantas|<b>jméno</b>: Praga está en el centro de Chequia.
+hay + <b>bez členu</b>: no hay ascensor|<b>otázka kde</b>: ¿Dónde está el baño?`),
+E(`En mi piso hay una terraza.|V mém bytě je terasa.
+La terraza está al lado del salón.|Terasa je vedle obýváku.
+En el salón hay dos sofás y una mesa.|V obýváku jsou dvě pohovky a stůl.
+Los sofás están delante de la ventana.|Pohovky jsou před oknem.
+No hay ascensor.|Není tam výtah.`),
+TIP('<b>Rychlý test:</b> „Je tam <b>nějaký</b>…?“ → <b>hay</b>. „<b>Kde</b> je <b>ten</b>…?“ → <b>está</b> (jedna věc) / <b>están</b> (víc věcí). <b>hay</b> má jeden tvar pro jednotné i množné číslo: hay una cama, hay dos camas. Nikdy ne „hay el / la / mi“ ani „el sofá hay“. Ve slohu: nejdřív <b>hay</b> (představíš), pak <b>está</b> (umístíš): En el salón hay un sofá. El sofá está delante de la tele. Víc v lekci '+LGO('hay','Hay vs. estar')+'.'),
+T('✗ špatně|✓ správně',`
+Hay el sofá en el salón.|Hay un sofá en el salón.
+El sofá hay delante de la tele.|El sofá está delante de la tele.
+Está un armario en mi cuarto.|Hay un armario en mi cuarto.
+En mi piso están tres dormitorios.|En mi piso hay tres dormitorios.
+No está ascensor.|No hay ascensor.`),
+H('Ser × estar × tener u bytu'),T('SER – jaký byt je|ESTAR – kde byt je',`
+Mi piso es grande y luminoso.|Mi piso está en el centro.
+La casa es antigua pero cómoda.|La casa está cerca del río.
+El barrio es tranquilo.|El barrio está lejos del centro.
+Es un piso moderno.|Está en el tercer piso.`),
+TIP('<b>es en el centro</b> je chyba – poloha je vždy <b>está</b>. <b>tener</b> = mít: Mi piso <b>tiene</b> tres dormitorios / ochenta metros cuadrados. Jde říct i: <b>En</b> mi piso <b>hay</b> tres dormitorios (ale ne „Mi piso hay…“).'),
+H('Předložky místa'),T('španělsky|česky|příklad',`
+en|v, na|La cama está en el dormitorio.
+encima de / sobre|na, nad|La lámpara está encima de la mesa.
+debajo de|pod|La alfombra está debajo de la mesa.
+delante de|před|El sofá está delante de la tele.
+detrás de|za|El jardín está detrás de la casa.
+al lado de / junto a|vedle, u|El escritorio está al lado de la ventana.
+entre … y …|mezi … a …|La mesa está entre el sofá y la tele.
+enfrente de|naproti|El armario está enfrente de la cama.
+a la derecha (de)|napravo (od)|El baño está a la derecha.
+a la izquierda (de)|nalevo (od)|La cocina está a la izquierda del pasillo.
+al fondo (de)|vzadu, na konci|Mi cuarto está al fondo del pasillo.
+cerca de|blízko|Mi casa está cerca de la estación.
+lejos de|daleko od|El piso está lejos del centro.`),
+TIP('<b>de + el = del</b>, <b>a + el = al</b>: al lado <b>del</b> sofá, junto <b>al</b> armario. <b>de la</b> a <b>a la</b> se nestahují: al lado de la cama. Další příklady v lekci '+LGO('lugar','Poloha v prostoru')+'.'),
+H('Patra'),T('česky|španělsky',`
+přízemí|la planta baja
+1. patro|el primer piso / la primera planta
+2. patro|el segundo piso / la segunda planta
+3. patro|el tercer piso / la tercera planta
+4. patro|el cuarto piso / la cuarta planta
+5. patro|el quinto piso / la quinta planta
+poslední patro|el último piso / la última planta`),
+TIP('<b>primero</b> a <b>tercero</b> ztrácí před podstatným jménem mužského rodu -o: el <b>primer</b> piso, el <b>tercer</b> piso. S planta jsou ženské: la <b>primera</b> planta. Bydlím ve 3. patře = <b>Vivo en el tercer piso.</b> Pozor: <b>cuarto</b> = čtvrtý i pokoj. Víc v lekci '+LGO('ord','Řadové číslovky')+'.')].join(''),
+ex:CASA_HAY_EX+`
+Mi piso ___ grande y luminoso.|es|es;está|jaký je → ser
+Mi piso ___ en el centro de Praga.|está|es;está|kde je → estar
+La casa ___ antigua pero muy cómoda.|es|es;está|vlastnost → ser
+El escritorio está al lado ___ armario. (de + el)|del
+La lámpara está junto ___ sofá. (a + el)|al
+La alfombra está ___ la mesa. (pod)|debajo de
+El sofá está ___ la ventana. (před)|delante de
+El jardín está ___ la casa. (za)|detrás de
+La mesa está ___ el sofá y la tele. (mezi)|entre
+El armario está ___ de la cama. (naproti)|enfrente
+El baño está al ___ del pasillo. (na konci)|fondo
+Vivo en el ___ piso. (3.)|tercer
+Mi abuela vive en el ___ piso. (1.)|primer
+Vivimos en la ___ planta. (1.)|primera
+El trastero está en la planta ___. (přízemí)|baja`});
+
+LESSONS.push({id:'slohcasa',emoji:'🏠',book:'SLOH5',level:'A1',title:'Tahák: jak napsat popis bytu / domu',intro:'Struktura, fráze z lekce 5, nábytek, typické chyby a vzorové slohy.',
+html:[H('0. Nejdůležitější: HAY × ESTÁ'),T('HAY|ESTÁ / ESTÁN',`
+= „je / jsou tam (nějaký)“|= „kde je (ten konkrétní)“
+představuje <b>něco nového</b>|určuje <b>místo</b> věci, kterou už známe
+<b>un / una / unos / unas</b>, <b>číslo</b>, <b>mucho / poco</b>, holé mn. č., nic|<b>el / la / los / las</b>, <b>mi / tu / su</b>, <b>jméno</b>, už zmíněná věc
+Hay un sofá. Hay dos dormitorios.|El sofá está delante de la ventana.
+Hay plantas. No hay ascensor.|Mi piso está en el centro.
+jen jeden tvar: hay (i pro mn. č.)|jedna věc está, víc věcí <b>están</b>: Los dormitorios están al fondo.`),
+TIP('<b>Rychlý test:</b> Ptáš se „Je tam <b>nějaký</b>…?“ → <b>hay</b>. Ptáš se „<b>Kde</b> je <b>ten</b>…?“ → <b>está / están</b>. Po <b>hay</b> nikdy nedávej el / la / los / las, mi / tu / su, este ani jméno.'),
+T('HAY (je tam nějaký)|ESTÁ / ESTÁN (kde je ten)',`
+Hay un sofá en el salón.|El sofá está en el salón.
+Hay una cama al lado de la ventana.|Mi cama está al lado de la ventana.
+En mi piso hay dos dormitorios.|Los dormitorios están al fondo del pasillo.
+Cerca de mi casa hay un parque.|El parque está detrás de mi casa.
+¿Hay ascensor? – No, no hay ascensor.|¿Dónde está el ascensor? – Está a la derecha.`),
+H('Typický vzorec ve slohu: nejdřív hay, pak está'),E(`En la sala hay un sofá.|V obýváku je pohovka. (nová věc → hay)
+El sofá está al lado de la ventana.|Ta pohovka je vedle okna. (už ji známe → está)
+En mi habitación hay una cama y un armario.|V mém pokoji je postel a skříň.
+La cama está enfrente de la puerta y el armario está a la derecha.|Postel je naproti dveřím a skříň je napravo.`),
+T('✗ špatně|✓ správně',`
+Hay el sofá.|Hay un sofá. / El sofá está…
+El sofá hay al lado de la ventana.|El sofá está al lado de la ventana.
+Está un sofá en el salón.|Hay un sofá en el salón.
+Hay mi cama al lado de la ventana.|Mi cama está al lado de la ventana.
+En mi piso están dos dormitorios.|En mi piso hay dos dormitorios.
+No está ascensor.|No hay ascensor.`),
+TIP('Procvič zvlášť tlačítkem <b>📍 Hay × está</b> na kartě slohu nebo v lekci '+LGO('casa5','Hay × está, předložky místa')+'.'),
+H('1. Struktura slohu'),T('část|co napíšeš|příklad',`
+úvod|kde a v čem bydlíš, s kým|Vivo en un piso en Praga con mis padres.
+kde to je|está en / cerca de / lejos de|Está en el centro, en un barrio tranquilo, cerca de la estación.
+jaký je|ser + přídavné jméno, tener + m²|Es bastante grande y luminoso. Tiene ochenta metros cuadrados.
+patro a výtah|estar en el … piso, hay / no hay|Está en el cuarto piso y hay ascensor.
+místnosti|tiene / hay + počet|Tiene tres dormitorios, un salón, una cocina y un baño.
+popis místností|hay + nábytek, está + předložka|En mi dormitorio hay una cama y un escritorio. El escritorio está al lado de la ventana.
+co se mi líbí / nelíbí|me gusta, lo que más me gusta + porque|Lo que más me gusta es la terraza porque tiene una vista maravillosa.
+závěr|celkový dojem|Estoy muy contento/a con mi piso. Me gusta vivir allí porque es tranquilo.`),
+TIP('Piš krátké jednoduché věty, které určitě umíš. Učitel hodnotí hlavně <b>hay × está</b>, <b>ser × estar</b>, <b>shodu přídavných jmen</b> (la cocina es pequeñ<b>a</b>), <b>předložky místa</b> a slovíčka z lekce 5. Gramatika: '+LGO('casa5','Hay × está, předložky místa')+'.'),
+H('2. Fráze z učebnice (lekce 5)'),E(`Vivo en un piso / en un chalé / en una casa de campo.|Bydlím v bytě / v rodinném domě / ve venkovském domě.
+Vivo en un bloque de pisos.|Bydlím v činžáku / paneláku.
+Mi piso está en el centro / en la periferia.|Můj byt je v centru / na okraji města.
+Está en el tercer piso. Hay ascensor.|Je ve třetím patře. Je tam výtah.
+En la planta baja hay un trastero.|V přízemí je komora.
+Tiene una terraza con una vista maravillosa.|Má terasu s nádherným výhledem.
+Desde allí se ve todo el barrio.|Odtamtud je vidět celá čtvrť.
+La ventana da a la calle / al patio.|Okno vede do ulice / na dvůr.
+Es relativamente barato / caro.|Je poměrně levný / drahý.
+La mayoría de los españoles vive en pisos.|Většina Španělů bydlí v bytech.
+Alquilamos / compramos un piso.|Pronajímáme si / kupujeme byt.
+¡Estás en tu casa!|Buď jako doma!`),
+H('3. Místnosti a nábytek'),T('místnost|co v ní bývá',`
+el salón, la sala de estar – obývák|el sofá – pohovka, la tele – televize, la alfombra – koberec, el cuadro – obraz, las plantas – květiny
+el dormitorio, el cuarto, la habitación – ložnice, pokoj|la cama – postel, el armario – skříň, el escritorio – psací stůl, la estantería – police
+la cocina – kuchyně|la mesa – stůl, la silla – židle, la nevera – lednice, la lavadora – pračka
+el cuarto de baño, el baño – koupelna|la ducha – sprcha, la bañera – vana, el espejo – zrcadlo
+všude|la ventana – okno, la puerta – dveře, la lámpara – lampa, los muebles – nábytek
+venku|la terraza – terasa, el balcón – balkon, el jardín – zahrada, el garaje – garáž`),
+TIP('Nábytek = <b>los muebles</b> (množné číslo): Los muebles son nuevos. Jeden kus nábytku = un mueble.'),
+H('4. Přídavná jména'),T('kladné|záporné',`
+grande – velký|pequeño – malý
+luminoso – světlý|oscuro – tmavý
+moderno, nuevo – moderní, nový|antiguo, viejo – starý
+cómodo – pohodlný|incómodo – nepohodlný
+bonito – hezký|feo – ošklivý
+tranquilo – klidný|ruidoso – hlučný
+barato – levný|caro – drahý
+limpio, ordenado – čistý, uklizený|sucio, desordenado – špinavý, neuklizený`),
+TIP('Shoda s podstatným jménem: el piso es pequeñ<b>o</b>, la casa es pequeñ<b>a</b>, los dormitorios son luminos<b>os</b>, las habitaciones son pequeñ<b>as</b>. <b>grande</b> má pro oba rody stejný tvar: un piso grande, una casa grande, mn. č. grand<b>es</b>.'),
+H('5. Zesilovače a spojky'),E(`muy / bastante / un poco / relativamente|velmi / docela / trochu / poměrně
+y / pero / también|a / ale / také
+porque / por eso|protože / proto
+Lo que más me gusta es…|Nejvíc se mi líbí…
+Me gusta mucho… / No me gusta nada…|Moc se mi líbí… / Vůbec se mi nelíbí…
+El único problema es que…|Jediný problém je, že…`),
+H('6. Typické chyby'),T('špatně|správně|proč',`
+En el salón hay el sofá.|En el salón hay un sofá.|hay + un / una (nikdy hay el / la)
+Está un sofá en el salón.|Hay un sofá en el salón.|něco tam je → hay
+El piso es en el centro.|El piso está en el centro.|poloha → estar
+Es mucho grande.|Es muy grande.|muy + přídavné jméno
+al lado de el sofá|al lado del sofá|de + el = del
+Voy a el salón.|Voy al salón.|a + el = al
+el primero piso|el primer piso|primer před podst. jménem
+el tercero piso|el tercer piso|tercer před podst. jménem
+La cocina es pequeño.|La cocina es pequeña.|shoda v rodě
+Los dormitorios son grande.|Los dormitorios son grandes.|shoda v čísle
+Mi casa hay tres cuartos.|Mi casa tiene tres cuartos. / En mi casa hay tres cuartos.|tener, nebo en … hay
+El mueble es nuevo. (celý nábytek)|Los muebles son nuevos.|nábytek = los muebles
+salon, jardin, bano|salón, jardín, baño|čárky a ñ`),
+H('7. Vzor 1: Mi piso en Praga'),P('<i>Vivo con mis padres y mi hermana en un piso en el centro de Praga. Está en el cuarto piso de un edificio antiguo, pero hay ascensor. El piso es bastante grande y muy luminoso. Tiene ochenta metros cuadrados. Hay tres dormitorios, un salón, una cocina, un cuarto de baño y un pasillo largo. Mi dormitorio está al fondo del pasillo. Es pequeño pero cómodo. En mi dormitorio hay una cama, un armario y un escritorio. El escritorio está al lado de la ventana y la ventana da a un patio tranquilo. Lo que más me gusta es el salón porque tiene un balcón. No me gusta mucho la cocina porque es un poco oscura. Estoy muy contento con mi piso.</i>'),
+P('<span class="muted">Bydlím s rodiči a sestrou v bytě v centru Prahy. Je ve čtvrtém patře starého domu, ale je tam výtah. Byt je docela velký a velmi světlý. Má 80 metrů čtverečních. Jsou v něm tři ložnice, obývák, kuchyň, koupelna a dlouhá chodba. Můj pokoj je na konci chodby. Je malý, ale pohodlný. V mém pokoji je postel, skříň a psací stůl. Psací stůl je vedle okna a okno vede na klidný dvůr. Nejvíc se mi líbí obývák, protože má balkon. Kuchyň se mi moc nelíbí, protože je trochu tmavá. Jsem se svým bytem moc spokojený.</span>'),
+H('8. Vzor 2: Nuestro chalé'),P('<i>Vivo con mis padres en un chalé en un barrio tranquilo cerca de Brno. La casa es nueva y bastante moderna. Tiene dos plantas y un jardín bonito con muchas plantas. En la planta baja hay un salón grande, una cocina, un comedor y un baño. Arriba hay tres dormitorios y otro cuarto de baño. Mi habitación es luminosa y muy cómoda. Hay una cama, un sofá pequeño y una estantería con muchos libros. Delante de la casa hay un garaje y detrás de la casa está el jardín. Lo que más me gusta es la terraza porque desde allí se ve todo el barrio. El único problema es que la casa está un poco lejos del centro.</i>'),
+P('<span class="muted">Bydlím s rodiči v rodinném domě v klidné čtvrti u Brna. Dům je nový a docela moderní. Má dvě patra a hezkou zahradu se spoustou rostlin. V přízemí je velký obývák, kuchyň, jídelna a koupelna. Nahoře jsou tři ložnice a další koupelna. Můj pokoj je světlý a velmi pohodlný. Je v něm postel, malá pohovka a police se spoustou knih. Před domem je garáž a za domem je zahrada. Nejvíc se mi líbí terasa, protože odtamtud je vidět celá čtvrť. Jediný problém je, že dům je trochu daleko od centra.</span>'),
+H('9. Vzor 3: La casa de campo de mis abuelos'),P('<i>Mis abuelos viven en una casa de campo en un pueblo pequeño en el sur de Bohemia. La casa es antigua pero muy bonita y cómoda. Está al lado de un río y lejos de la ciudad, por eso es muy tranquila. No es muy grande. Tiene una cocina grande, un salón, dos dormitorios y un cuarto de baño pequeño. En la cocina hay una mesa grande y muchas sillas. El salón está a la derecha de la cocina. Detrás de la casa hay un jardín con árboles y flores. Me gusta mucho pasar allí el verano porque descanso y duermo la siesta. El único problema es que no hay internet.</i>'),
+P('<span class="muted">Moji prarodiče bydlí ve venkovském domě v malé vesnici v jižních Čechách. Dům je starý, ale moc hezký a pohodlný. Je u řeky a daleko od města, a proto je tam velký klid. Není moc velký. Má velkou kuchyň, obývák, dvě ložnice a malou koupelnu. V kuchyni je velký stůl a hodně židlí. Obývák je napravo od kuchyně. Za domem je zahrada se stromy a květinami. Moc rád/a tam trávím léto, protože odpočívám a dávám si siestu. Jediný problém je, že tam není internet.</span>'),
+H('10. Vzor 4: inzerát (Se alquila piso)'),P('<i>Se alquila piso en el centro de Brno. Está en el segundo piso de un edificio moderno y hay ascensor. Tiene setenta metros cuadrados, dos dormitorios, un salón grande, una cocina nueva y un cuarto de baño. El salón tiene un balcón que da a un parque. El piso es muy luminoso y tranquilo. Está cerca de la estación y de la universidad. Precio: 900 euros al mes.</i>'),
+P('<span class="muted">Pronajmu byt v centru Brna. Je ve druhém patře moderního domu a je tam výtah. Má 70 m², dvě ložnice, velký obývák, novou kuchyň a koupelnu. Z obýváku je balkon do parku. Byt je velmi světlý a klidný. Je blízko nádraží a univerzity. Cena: 900 eur měsíčně.</span>'),
+H('11. Kontrola před odevzdáním'),UL(['Něco tam je (nová informace) → <b>hay un / una / dos</b>. Kde to je (známá věc) → <b>el / la … está</b>.','Jaký byt je → <b>es</b> (grande, luminoso). Kde je → <b>está</b> (en el centro, cerca de…).','Shoda: <b>la</b> cocina es pequeñ<b>a</b>, <b>los</b> dormitorios son grande<b>s</b>.','Stažení: al lado <b>del</b> sofá, <b>al</b> fondo del pasillo.','Patra: el <b>primer</b> / <b>tercer</b> piso, la planta baja.','<b>muy</b> před přídavným jménem (muy grande), <b>mucho</b> u slovesa (me gusta mucho).','Diakritika a ñ: salón, jardín, baño, pequeño, cómodo, habitación, también.','Aspoň jedna věta s <b>pero</b>, <b>porque</b> nebo <b>también</b> a aspoň dvě předložky místa.'])].join(''),
+ex:`Vivo ___ un piso en el centro.|en
+Mi piso ___ en el tercer piso. (estar)|está
+En mi piso ___ tres dormitorios.|hay
+Mi casa ___ dos plantas y un jardín. (tener)|tiene
+El piso ___ ochenta metros cuadrados. (tener)|tiene
+Mi dormitorio es pequeño pero ___. (pohodlný)|cómodo
+La cocina es muy ___. (světlý)|luminosa
+Los dormitorios son ___. (velký)|grandes
+Mi casa es bastante ___. (moderní)|moderna
+El salón es un poco ___. (tmavý)|oscuro
+Las habitaciones son ___. (malý)|pequeñas
+El escritorio está al lado ___ la ventana.|de
+La lámpara está al lado ___ sofá. (de + el)|del
+La alfombra está ___ de la mesa. (pod)|debajo
+Mi cuarto está al ___ del pasillo. (na konci)|fondo
+El baño está a la ___. (vlevo)|izquierda
+Vivo en el ___ piso. (1.)|primer
+Vivimos en la ___ planta. (3.)|tercera
+___ que más me gusta es la terraza.|Lo
+La ventana ___ a la calle. (vede)|da
+En el salón ___ un sofá.|hay|hay;está|hay + un
+El sofá ___ delante de la tele.|está|hay;está|el sofá → está
+Mi piso ___ grande y luminoso.|es|es;está|vlastnost → ser
+Mi piso ___ cerca de la estación.|está|es;está|poloha → estar
+Es ___ grande.|muy|muy;mucho|muy + přídavné jméno
+Která věta je správně?|En la cocina hay una mesa.|En la cocina hay la mesa.;En la cocina hay una mesa.;En la cocina está una mesa.|hay + un / una
+Která věta je správně?|Mi casa está en un barrio tranquilo.|Mi casa es en un barrio tranquilo.;Mi casa está en un barrio tranquilo.;Mi casa hay en un barrio tranquilo.|poloha → estar
+Která věta je správně?|La cocina es pequeña pero moderna.|La cocina es pequeño pero moderno.;La cocina es pequeña pero moderna.;La cocina está pequeña pero moderna.|shoda + ser
+Která věta je správně?|Está en el tercer piso.|Está en el tercero piso.;Está en el tercer piso.;Es en el tercer piso.|tercer + piso
+Která věta je správně?|En mi casa hay tres dormitorios.|Mi casa hay tres dormitorios.;En mi casa hay tres dormitorios.;En mi casa están tres dormitorios.|en mi casa hay / mi casa tiene
+„Není tam výtah.“|No hay ascensor.|No hay ascensor.;No está ascensor.;No es ascensor.|hay
+„Bydlím v přízemí.“|Vivo en la planta baja.|Vivo en la planta baja.;Vivo en el piso bajo.;Vivo en la baja planta.|la planta baja
+Co znamená „el trastero“?|komora|komora;terasa;koupelna
+Co znamená „el pasillo“?|chodba|chodba;schodiště;kuchyně
+Co znamená „la periferia“?|okraj města|okraj města;centrum;čtvrť
+Co znamená „luminoso“?|světlý|světlý;tmavý;hlučný
+Co znamená „al fondo del pasillo“?|na konci chodby|na konci chodby;nad chodbou;vedle chodby
+Co znamená „el chalé“?|rodinný dům|rodinný dům;chata v horách;garsoniéra
+Co znamená „la ventana da al patio“?|okno vede na dvůr|okno vede na dvůr;okno je na terase;okno je otevřené`});
+
+/* --- slovíčka na sloh o bydlení --- */
+const SLOH_CASA_WORDS=`vivir|bydlet, žít
+el piso|byt; poschodí, patro
+el apartamento|malý (jednopokojový) byt
+el estudio|garsoniéra
+el chalé|rodinný dům (ve Španělsku)
+la casa|dům, byt
+la casa de campo|venkovský dům, chalupa
+bloque de pisos|bytový dům, činžák, panelák
+el edificio|budova
+el barrio|čtvrť
+el centro|centrum, střed
+la periferia|okraj (města)
+la planta baja|přízemí
+el primer piso|první patro
+el tercer piso|třetí patro
+el último piso|poslední patro
+tener dos plantas|mít dvě patra (o domě)
+arriba|nahoře
+abajo|dole
+el ascensor|výtah
+el vecino|soused
+la habitación|pokoj
+el cuarto|pokoj
+el dormitorio|ložnice
+la sala de estar, salón m|obývací pokoj
+la cocina|kuchyně
+el comedor|jídelna
+cuarto de baño|koupelna
+el baño|koupelna
+el pasillo|chodba
+la terraza|terasa; zahrádka (restaurace)
+el balcón|balkon
+el jardín|zahrada
+el garaje|garáž
+el trastero|komora
+el mueble|nábytek, kus nábytku
+la mesa|stůl
+la silla|židle
+la cama|postel
+el sofá|pohovka, gauč
+el armario|skříň
+la estantería|police
+el escritorio|psací stůl
+la lámpara|lampa
+la alfombra|koberec
+el cuadro|obraz
+la planta|rostlina
+la nevera|lednice
+la lavadora|pračka
+la ducha|sprcha
+la bañera|vana
+el espejo|zrcadlo
+la ventana|okno
+la puerta|dveře
+grande|velký, -á
+pequeño, -a|malý, -á
+luminoso, -a|světlý, -á, prosluněný, -á
+oscuro, -a|tmavý, -á
+moderno, -a|moderní
+antiguo, -a|starý, -á, starobylý, -á
+nuevo, -a|nový, -á
+cómodo, -a|pohodlný, -á
+bonito, -a|hezký, -á, pěkný, -á
+tranquilo, -a|klidný, -á
+ruidoso, -a|hlučný, -á
+caro, -a|drahý, -á
+barato, -a|laciný, -á, levný, -á
+limpio, -a|čistý, -á
+ordenado, -a|uklizený, -á
+hay|je/jsou, vyskytuje/ vyskytují se, existuje/ existují
+delante de|před (místně)
+detrás de|za (místně)
+al lado (de)|vedle (čeho)
+junto a|u, vedle
+entre|mezi
+enfrente (de)|naproti (čemu)
+encima (de)|nad (čím), na
+debajo (de)|pod (čím)
+a la derecha|napravo
+a la izquierda|nalevo
+al fondo|vzadu, v pozadí
+cerca (de)|blízko (čeho)
+lejos (de)|daleko (od)
+el metro cuadrado|metr čtvereční
+dar a la calle|(okno) vede do ulice
+dar al patio|(okno) vede na dvůr
+la vista|pohled, výhled
+desde allí|odtamtud
+alquilar|pronajmout (si), najmout si
+Se alquila piso.|Pronajmu byt. (inzerát)
+Lo que más me gusta es…|Nejvíc se mi líbí…
+¡Estás en tu casa!|Buď jako doma!`;
+function addSlohCasaList(){
+  const lid='b-sloh-casa';if(listById(lid))return;
+  D.lists.unshift({id:lid,name:'Sloh · popis bytu',emoji:'🏠',builtin:true});
+  const key=s=>s.trim().toLowerCase().replace(/,\s*-\w+$/,'');
+  const by=new Map();D.words.forEach(w=>{const k=key(w.es);if(!by.has(k))by.set(k,w)});
+  SLOH_CASA_WORDS.trim().split('\n').forEach(l=>{const[es,cz]=l.split('|');const w=by.get(key(es));
+    if(w){if(!w.lists.includes(lid))w.lists.push(lid)}else{const n=newWord(es,cz,'',[lid]);D.words.push(n);by.set(key(es),n)}});
+}
+
+/* --- generátor bytů a domů --- */
+const HA=(m,f,cm,cf,d)=>({m,f,cm,cf,d});
+const HADJ={grande:HA('grande','grande','velký','velká','size'),pequeno:HA('pequeño','pequeña','malý','malá','size'),luminoso:HA('luminoso','luminosa','světlý','světlá','light'),oscuro:HA('oscuro','oscura','tmavý','tmavá','light'),
+  moderno:HA('moderno','moderna','moderní','moderní','age'),nuevo:HA('nuevo','nueva','nový','nová','age'),antiguo:HA('antiguo','antigua','starý','stará','age'),comodo:HA('cómodo','cómoda','pohodlný','pohodlná','comfort'),
+  bonito:HA('bonito','bonita','hezký','hezká','beauty'),tranquilo:HA('tranquilo','tranquila','klidný','klidná','noise'),ruidoso:HA('ruidoso','ruidosa','hlučný','hlučná','noise'),caro:HA('caro','cara','drahý','drahá','price')};
+const HTYPES={
+  piso:{flat:true,cz:'v bytě',es:['en un piso','en un apartamento'],g:'m',czG:'m',own:[['mi piso','m'],['mi apartamento','m']],czOwn:'Můj byt',m2:[50,95],where:'city'},
+  estudio:{flat:true,small:true,cz:'v garsoniéře',es:['en un estudio'],g:'m',czG:'f',own:[['mi estudio','m']],czOwn:'Moje garsoniéra',m2:[25,40],where:'city'},
+  chale:{house:true,cz:'v rodinném domě',es:['en un chalé'],g:'m',czG:'m',own:[['mi casa','f'],['mi chalé','m']],czOwn:'Můj dům',m2:'big',where:'near'},
+  casa:{house:true,garden:true,cz:'v domě se zahradou',es:['en una casa con jardín'],g:'f',czG:'m',own:[['mi casa','f']],czOwn:'Můj dům',m2:'big',where:'near'},
+  campo:{garden:true,village:true,cz:'ve venkovském domě',es:['en una casa de campo'],g:'f',czG:'m',own:[['mi casa','f'],['mi casa de campo','f']],czOwn:'Můj dům',m2:[70,95],where:'village'}};
+const HPLACE={city:[['v Praze',['en Praga']],['v Brně',['en Brno']],['v Plzni',['en Pilsen']],['v Olomouci',['en Olomouc']],['v Madridu',['en Madrid']],['v Seville',['en Sevilla']],['ve Valencii',['en Valencia']],['v Barceloně',['en Barcelona']]],
+  near:[['u Prahy',['cerca de Praga']],['u Brna',['cerca de Brno']],['na okraji Plzně',['en la periferia de Pilsen']],['v malé vesnici',['en un pueblo pequeño']]],
+  village:[['na vesnici',['en un pueblo']],['v horách',['en la montaña','en las montañas']],['v jižních Čechách',['en el sur de Bohemia']],['na vesnici u Tábora',['en un pueblo cerca de Tábor']]]};
+const HWHO=[['s rodiči','con mis padres'],['s mamkou a bratrem','con mi madre y mi hermano'],['s rodinou','con mi familia'],['s tátou a sestrou','con mi padre y mi hermana'],['s babičkou','con mi abuela'],['','']],HWHO_S=[['s kamarádkou','con una amiga'],['s bratrem','con mi hermano'],['','']];
+const HZONE=[['v centru','en el centro','centro'],['na okraji města','en la periferia','perif'],['v klidné čtvrti','en un barrio tranquilo','tranq'],['v moderní čtvrti','en un barrio moderno','mod']];
+const HNEAR_C=[['blízko nádraží',['cerca de la estación']],['blízko parku',['cerca de un parque']],['blízko metra',['cerca del metro']],['blízko mé školy',['cerca de mi colegio','cerca de mi instituto']],['daleko od centra',['lejos del centro'],'lejos']];
+const HNEAR_H=[['blízko lesa',['cerca de un bosque']],['blízko řeky',['cerca de un río']],['blízko autobusové zastávky',['cerca de la parada de autobús','cerca de una parada de autobús']],['blízko školy',['cerca del colegio','cerca de la escuela']]];
+const HFLOOR=[['v přízemí'],['v prvním patře','primer','primera'],['ve druhém patře','segundo','segunda'],['ve třetím patře','tercer','tercera'],['ve čtvrtém patře','cuarto','cuarta'],['v pátém patře','quinto','quinta'],['v posledním patře','último','última']];
+const HF=(es,g,cz,gen,ins,dat,loc)=>({es,g,cz,gen,ins,dat,loc});
+const HFURN={cama:HF('cama','f','postel','postele','postelí','posteli'),armario:HF('armario','m','skříň','skříně','skříní','skříni'),escritorio:HF('escritorio','m','psací stůl','psacího stolu','psacím stolem','psacímu stolu','psacím stole'),
+  estanteria:HF('estantería','f','police','police','policí','polici'),lampara:HF('lámpara','f','lampa','lampy','lampou','lampě'),alfombra:HF('alfombra','f','koberec','koberce','kobercem','koberci'),
+  sofa:HF('sofá','m','pohovka','pohovky','pohovkou','pohovce'),mesa:HF('mesa','f','stůl','stolu','stolem','stolu','stole'),tele:HF('tele','f','televize','televize','televizí','televizi'),
+  nevera:HF('nevera','f','lednice','lednice','lednicí','lednici'),lavadora:HF('lavadora','f','pračka','pračky','pračkou','pračce'),ducha:HF('ducha','f','sprcha','sprchy','sprchou','sprše'),
+  banera:HF('bañera','f','vana','vany','vanou','vaně'),espejo:HF('espejo','m','zrcadlo','zrcadla','zrcadlem','zrcadlu'),ventana:HF('ventana','f','okno','okna','oknem','oknu'),
+  puerta:HF('puerta','f','dveře','dveří','dveřmi','dveřím'),sillas:{es:'sillas',g:'f',pl:true,cz:'čtyři židle',czDef:'židle'}};
+const HPREP={lado:{cz:'vedle',c:'gen',es:['al lado de','junto a']},delante:{cz:'před',c:'ins',es:['delante de']},detras:{cz:'za',c:'ins',es:['detrás de']},enfrente:{cz:'naproti',c:'dat',es:['enfrente de']},
+  debajo:{cz:'pod',c:'ins',es:['debajo de']},dcha:{cz:'napravo od',c:'gen',es:['a la derecha de']},izq:{cz:'nalevo od',c:'gen',es:['a la izquierda de']},encima:{cz:'na',c:'loc',es:['encima de','sobre']},alrededor:{cz:'kolem',c:'gen',es:['alrededor de']}};
+const HROOMS={
+  mine:{cz:'V mém pokoji',es:['En mi habitación','En mi cuarto','En mi dormitorio'],items:['cama','armario','escritorio','estanteria','lampara','alfombra'],
+    facts:[['escritorio','lado','ventana'],['escritorio','delante','ventana'],['escritorio','lado','cama'],['cama','enfrente','puerta'],['cama','lado','ventana'],['cama','debajo','ventana'],['armario','dcha','puerta'],['armario','izq','puerta'],['armario','enfrente','cama'],['estanteria','lado','escritorio'],['lampara','encima','escritorio']]},
+  salon:{cz:'V obýváku',es:['En el salón','En la sala de estar'],items:['sofa','mesa','tele','alfombra','estanteria','lampara'],
+    facts:[['sofa','enfrente','tele'],['sofa','delante','ventana'],['mesa','delante','sofa'],['tele','enfrente','sofa'],['alfombra','debajo','mesa'],['lampara','lado','sofa'],['estanteria','lado','tele'],['lampara','encima','mesa']]},
+  cocina:{cz:'V kuchyni',es:['En la cocina'],items:['mesa','nevera','lavadora','sillas'],
+    facts:[['mesa','lado','ventana'],['mesa','delante','ventana'],['nevera','lado','puerta'],['nevera','dcha','puerta'],['nevera','izq','puerta'],['lavadora','lado','nevera'],['lavadora','debajo','ventana'],['sillas','alrededor','mesa']]},
+  bano:{cz:'V koupelně',es:['En el cuarto de baño','En el baño'],items:['ducha','banera','espejo'],
+    facts:[['espejo','enfrente','puerta'],['espejo','lado','puerta'],['banera','debajo','ventana'],['ducha','dcha','puerta'],['ducha','izq','puerta'],['ducha','lado','banera']]}};
+const hInd=x=>x.pl?'cuatro '+x.es:(x.g==='m'?'un ':'una ')+x.es;
+const hDef=x=>(x.pl?(x.g==='m'?'los ':'las '):(x.g==='m'?'el ':'la '))+x.es;
+function hPP(p,ref){const art=ref.g==='m'?'el':'la';
+  if(art==='el'&&/ de$/.test(p))return p.slice(0,-3)+' del '+ref.es;
+  if(art==='el'&&/ a$/.test(p))return p.slice(0,-2)+' al '+ref.es;
+  return p+' '+art+' '+ref.es}
+function genHome(){
+  const tk=pick(['piso','piso','piso','estudio','chale','casa','campo']),t=HTYPES[tk],S=[],used=new Set();
+  const es=(a,g)=>g==='f'?a.f:a.m,cz=a=>t.czG==='f'?a.cf:a.cm;
+  // 1. úvod
+  const who=pick(t.small?HWHO_S:HWHO),pl=pick(HPLACE[t.where]);
+  S.push([sp('Bydlím',who[0],t.cz,pl[0])+'.',t.es.flatMap(e=>pl[1].flatMap(p=>who[1]?[sp('Vivo',who[1],e,p)+'.',sp('Vivo',e,p,who[1])+'.']:[sp('Vivo',e,p)+'.']))]);
+  // 2. kde to je
+  let zone=null;
+  if(t.flat){
+    zone=pick(HZONE);const nr=Math.random()<.6?pick(HNEAR_C.filter(n=>!(n[2]==='lejos'&&(zone[2]==='centro'||zone[2]==='perif')))):null;
+    if(nr&&nr[2])used.add('lejos');
+    S.push([sp('Je',zone[0],nr&&nr[0])+'.',nr?nr[1].flatMap(n=>[`Está ${zone[1]} ${n}.`,`Está ${zone[1]} y ${n}.`]):[`Está ${zone[1]}.`]]);
+  }else{
+    const pool=[...HNEAR_H,t.village?['daleko od města',['lejos de la ciudad'],'lejos']:['daleko od centra',['lejos del centro'],'lejos']];
+    const a=pick(pool),b=Math.random()<.6?pick(pool.filter(x=>x!==a)):null;
+    if(a[2]||(b&&b[2]))used.add('lejos');
+    S.push([sp('Je',a[0],b&&'a '+b[0])+'.',a[1].flatMap(x=>b?b[1].map(y=>`Está ${x} y ${y}.`):[`Está ${x}.`])]);
+  }
+  // 3. patro a výtah / patra domu
+  let floor=null;
+  if(t.flat){
+    floor=pick(HFLOOR);
+    if(!floor[1])S.push(['Je v přízemí.',['Está en la planta baja.']]);
+    else{const hi=['tercer','cuarto','quinto','último'].includes(floor[1]),lift=Math.random()<(hi?.75:.4),locs=[`en el ${floor[1]} piso`,`en la ${floor[2]} planta`];
+      S.push(lift?[`Je ${floor[0]} a je tam výtah.`,locs.flatMap(l=>[`Está ${l} y hay ascensor.`,`Está ${l} y tiene ascensor.`])]
+        :[`Je ${floor[0]}, ale není tam výtah.`,locs.flatMap(l=>[`Está ${l} pero no hay ascensor.`,`Está ${l} pero no tiene ascensor.`])]);}
+  }else if(t.village)S.push(['Má velkou zahradu se stromy.',['Tiene un jardín grande con árboles.','Tiene un gran jardín con árboles.']]);
+  else{const n=pick([['dvě','dos'],['tři','tres']]);
+    S.push(t.garden?[`Má ${n[0]} patra a garáž.`,[`Tiene ${n[1]} plantas y un garaje.`,`Tiene ${n[1]} plantas y garaje.`]]
+      :[`Má ${n[0]} patra a velkou zahradu.`,[`Tiene ${n[1]} plantas y un jardín grande.`,`Tiene ${n[1]} plantas y un gran jardín.`]]);}
+  // 4. jaký je
+  const MOD2=[['muy','velmi'],['bastante','docela'],['','']];
+  if(t.small||Math.random()<.5){
+    const neg=t.small?HADJ.pequeno:pick([HADJ.pequeno,HADJ.antiguo]),pos=pick([HADJ.comodo,HADJ.bonito,HADJ.luminoso,...(neg===HADJ.antiguo?[HADJ.grande]:[])]),m=pick(MOD2);
+    used.add(neg.d);used.add(pos.d);
+    S.push([`Je ${cz(neg)}, ale ${sp(m[1],cz(pos))}.`,[`Es ${es(neg,t.g)} pero ${sp(m[0],es(pos,t.g))}.`,`Es ${es(neg,t.g)} pero es ${sp(m[0],es(pos,t.g))}.`]]);
+  }else{
+    const a=pick([HADJ.grande,HADJ.luminoso,HADJ.moderno,HADJ.nuevo,HADJ.bonito,HADJ.comodo]),b=pick([HADJ.grande,HADJ.luminoso,HADJ.moderno,HADJ.nuevo,HADJ.bonito,HADJ.comodo].filter(x=>x.d!==a.d)),m=pick(MOD2);
+    used.add(a.d);used.add(b.d);
+    S.push([cap(sp('Je',m[1],cz(a),'a',cz(b)))+'.',[cap(sp('Es',m[0],es(a,t.g),'y',es(b,t.g)))+'.',cap(sp('Es',m[0],es(b,t.g),'y',es(a,t.g)))+'.']]);
+  }
+  // 5. metry (malý byt = méně m², velký = víc)
+  const small=used.has('size')&&!S[S.length-1][1][0].includes('grande'),big=S[S.length-1][1][0].includes('grande');
+  if(Math.random()<.5){let n,w;
+    if(t.m2==='big'){[n,w]=pick(small?[[80,'ochenta'],[90,'noventa']]:[[100,'cien'],[110,'ciento diez'],[120,'ciento veinte'],[150,'ciento cincuenta']])}
+    else{const lo=t.small?t.m2[0]:big?t.m2[1]-15:t.m2[0],hi=t.small?t.m2[1]:small?t.m2[0]+10:t.m2[1];n=lo+5*Math.floor(Math.random()*((hi-lo)/5+1));w=numEs(n)}
+    S.push([`Má ${n} metrů čtverečních.`,[`Tiene ${w} metros cuadrados.`,`Tiene ${n} metros cuadrados.`]]);}
+  // 6. místnosti
+  const BANO=['un cuarto de baño','un baño'],TAMB=['También hay','También tiene','Hay también','Tiene también'];
+  if(t.small){
+    const A2=[];['Solo tiene','Tiene solo','Solo hay','Hay solo'].forEach(v=>['una habitación','un cuarto'].forEach(r=>['un baño pequeño','un cuarto de baño pequeño','un pequeño baño'].forEach(b=>A2.push(`${v} ${r} y ${b}.`))));
+    S.push(['Má jen jeden pokoj a malou koupelnu.',A2]);
+    S.push(['Kuchyň je malá, ale moderní.',['La cocina es pequeña pero moderna.','La cocina es pequeña pero es moderna.']]);
+  }else if(t.flat){
+    const nb=pick([['jednu ložnici',['un dormitorio','una habitación']],['dvě ložnice',['dos dormitorios','dos habitaciones']],['tři ložnice',['tres dormitorios','tres habitaciones']]].slice(0,small?2:3)),A2=[];
+    ['Tiene','Hay'].forEach(v=>nb[1].forEach(d=>['un salón','una sala de estar'].forEach(s=>{A2.push(`${v} ${d} y ${s}.`,`${v} ${s} y ${d}.`)})));
+    S.push([`Má ${nb[0]} a obývák.`,A2]);
+    const A3=[];TAMB.forEach(v=>BANO.forEach(b=>{A3.push(`${v} una cocina y ${b}.`,`${v} ${b} y una cocina.`)}));
+    S.push(['Je tam taky kuchyň a koupelna.',A3]);
+    if(floor&&floor[1]&&Math.random()<.35)S.push(['V přízemí máme ještě komoru.',['En la planta baja tenemos también un trastero.','En la planta baja también tenemos un trastero.','También tenemos un trastero en la planta baja.','En la planta baja hay también un trastero.','En la planta baja también hay un trastero.']]);
+  }else if(t.village){
+    const A2=[];['Tiene','Hay'].forEach(v=>['una cocina grande','una gran cocina'].forEach(k=>['dos dormitorios','dos habitaciones'].forEach(d=>{A2.push(`${v} ${k} y ${d}.`,`${v} ${d} y ${k}.`)})));
+    S.push(['Má velkou kuchyň a dvě ložnice.',A2]);
+    const A3=[];TAMB.forEach(v=>['un cuarto de baño pequeño','un baño pequeño','un pequeño baño'].forEach(b=>A3.push(`${v} ${b}.`)));
+    S.push(['Je tam taky malá koupelna.',A3]);
+  }else{
+    const A2=[];['un salón grande','un gran salón','una sala de estar grande','una gran sala de estar'].forEach(s=>A2.push(`En la planta baja hay una cocina y ${s}.`,`En la planta baja hay ${s} y una cocina.`,`Hay una cocina y ${s} en la planta baja.`));
+    S.push(['V přízemí je kuchyň a velký obývák.',A2]);
+    const nb=pick([['dvě','dos'],['tři','tres'],['čtyři','cuatro']].slice(0,small?1:3)),A3=[];
+    ['Arriba hay','En la primera planta hay','En el primer piso hay'].forEach(w=>[`${nb[1]} dormitorios`,`${nb[1]} habitaciones`].forEach(d=>BANO.forEach(b=>A3.push(`${w} ${d} y ${b}.`))));
+    S.push([`Nahoře jsou ${nb[0]} ložnice a koupelna.`,A3]);
+  }
+  // 7. popis místností
+  const mine=t.small?{...HROOMS.mine,cz:'V pokoji',es:['En la habitación','En el cuarto','En mi habitación','En mi cuarto']}:HROOMS.mine;
+  const others=t.small?[HROOMS.cocina,HROOMS.bano]:[HROOMS.salon,HROOMS.cocina,HROOMS.bano];
+  const rooms=[mine,...shuffle(others).slice(0,Math.random()<.3?2:1)];
+  rooms.forEach(r=>{
+    const f=pick(r.facts),a=HFURN[f[0]],pr=HPREP[f[1]],ref=HFURN[f[2]];
+    const b=HFURN[r.items.includes(f[2])&&Math.random()<.6?f[2]:pick(r.items.filter(x=>x!==f[0]))];
+    const A2=[];r.es.forEach(e=>{A2.push(`${e} hay ${hInd(a)} y ${hInd(b)}.`,`${e} hay ${hInd(b)} y ${hInd(a)}.`)});
+    S.push([`${r.cz} ${a.pl?'jsou':'je'} ${a.cz} a ${b.cz}.`,A2]);
+    S.push([`${cap(a.czDef||a.cz)} ${a.pl?'jsou':'je'} ${pr.cz} ${ref[pr.c]}.`,pr.es.map(p=>`${cap(hDef(a))} ${a.pl?'están':'está'} ${hPP(p,ref)}.`)]);
+  });
+  // 8. co se mi líbí nejvíc
+  const ga=g=>g==='f'?'a':'o';
+  const LIKE=[
+    {ok:t.flat&&!t.small||tk==='chale',cz:'terasa',es:[['la terraza','f']],r:[['má nádherný výhled',()=>'tiene una vista maravillosa']]},
+    {ok:!!t.flat,cz:'balkon',es:[['el balcón','m']],r:[['je tam hodně rostlin',()=>'hay muchas plantas']]},
+    {ok:!t.flat,cz:'zahrada',es:[['el jardín','m']],r:[['tam odpočívám',()=>'allí descanso'],['je velká a klidná',g=>'es grande y tranquil'+ga(g),'noise']]},
+    {ok:true,cz:'můj pokoj',es:[['mi habitación','f'],['mi cuarto','m'],['mi dormitorio','m']],r:[['je velmi klidný',g=>'es muy tranquil'+ga(g),'noise'],...(small?[]:[['je velký a světlý',g=>'es grande y luminos'+ga(g)]])]},
+    {ok:!t.small,cz:'kuchyň',es:[['la cocina','f']],r:[['je nová a moderní',()=>'es nueva y moderna'],['tam všichni společně jíme',()=>'allí comemos todos juntos']]},
+    {ok:!t.small,cz:'obývák',es:[['el salón','m'],['la sala de estar','f']],r:[...(small?[]:[['je velký a světlý',g=>'es grande y luminos'+ga(g)]]),['se tam díváme na televizi',()=>'allí vemos la tele']]}].filter(x=>x.ok);
+  if(Math.random()<.75){const L=pick(LIKE),rr=pick(L.r);if(rr[2])used.add(rr[2]);
+    S.push([`Nejvíc se mi líbí ${L.cz}, protože ${rr[0]}.`,L.es.map(([n,g])=>`Lo que más me gusta es ${n} porque ${rr[1](g)}.`)]);}
+  // 9. celkový dojem
+  const pos=pick([HADJ.tranquilo,HADJ.luminoso,HADJ.comodo,HADJ.bonito,HADJ.grande,HADJ.moderno].filter(a=>!used.has(a.d)));used.add(pos.d);
+  const NEGS=[{d:'price',cz:()=>`je trochu ${cz(HADJ.caro)}`,es:g=>'es un poco '+es(HADJ.caro,g)}];
+  if(!used.has('lejos')&&!(zone&&(zone[2]==='centro'||zone[2]==='perif')))NEGS.push(t.village?{cz:()=>'je trochu daleko od města',es:()=>'está un poco lejos de la ciudad'}:{cz:()=>'je trochu daleko od centra',es:()=>'está un poco lejos del centro'});
+  [['size',HADJ.pequeno],['light',HADJ.oscuro],['noise',HADJ.ruidoso]].forEach(([d,a])=>{if(!used.has(d)&&!(d==='noise'&&(t.village||zone&&zone[2]==='tranq')))NEGS.push({cz:()=>`je trochu ${cz(a)}`,es:g=>'es un poco '+es(a,g)})});
+  const ng=pick(NEGS),A9=[];
+  t.own.forEach(([n,g])=>{const e=ng.es(g),ps=es(pos,g),tails=[e];if(/^es /.test(e))tails.push(e.slice(3));
+    tails.forEach(x=>A9.push(`Me gusta mucho ${n} porque es ${ps} pero ${x}.`,`${cap(n)} me gusta mucho porque es ${ps} pero ${x}.`))});
+  S.push([`${t.czOwn} se mi moc líbí, protože je ${cz(pos)}, ale ${ng.cz()}.`,A9]);
+  return{type:tk,sent:S};
+}
+function homeItems(h){return h.sent.map(([q,as],i)=>({kind:'ex',key:'h'+i+Math.random(),q,a:as.join(' / '),opts:null,note:'',label:'🏠 Popis bytu · přelož',plain:q}))}
+function startCasaDrill(){const regen=()=>startGram(homeItems(genHome()),{src:'casa-drill',label:'🏠 Popis bytu · věty',regen,keepOrder:true});regen()}
+function casaModelSheet(){
+  const h=genHome();
+  openSheet(`<h3>🎲 Vzorový popis bytu / domu</h3><div class="sub" style="margin-bottom:10px">Pokaždé jiný byt nebo dům. Zkus nejdřív přeložit českou verzi sám a pak porovnej.</div>
+  <div class="card" style="margin-top:0"><div class="lbl">🇨🇿 Česky</div><div>${h.sent.map(s=>esc(s[0])).join(' ')}</div></div>
+  <button class="btn block" id="mShow">Ukázat španělsky</button>
+  <div class="card" id="mEsBox" hidden><div class="lbl">🇪🇸 Španělsky</div><div style="font-size:1.08rem;line-height:1.6">${h.sent.map(s=>esc(s[1][0])).join(' ')}</div><button class="btn block" id="mSpk">🔊 Přehrát</button></div>
+  <div class="t-actions" style="margin-top:12px"><button class="btn" id="mNew">🎲 Další byt / dům</button><button class="btn primary" id="mDrill">Procvičit po větách</button></div>`,r=>{
+    $('#mShow',r).onclick=()=>{$('#mEsBox',r).hidden=false;$('#mShow',r).hidden=true};
+    $('#mSpk',r).onclick=()=>speak(h.sent.map(s=>s[1][0]).join(' '));
+    $('#mNew',r).onclick=casaModelSheet;
+    $('#mDrill',r).onclick=()=>{closeSheet();startGram(homeItems(h),{src:'casa-drill',label:'🏠 Popis bytu · věty',regen:startCasaDrill,keepOrder:true})};
+  });
+}
+
+/* --- kontrola slohu o bydlení --- */
+const CASA_PROMPTS=['Popiš svůj byt nebo dům.','Popiš svůj pokoj.','Popiš byt nebo dům svých snů.','Popiš dům / chalupu svých prarodičů.','Napiš inzerát: pronajímáš byt (Se alquila piso…).','Popiš byt kamaráda / kamarádky.'];
+const C_ST='pequen|bonit|luminos|oscur|modern|antigu|nuev|viej|comod|tranquil|ruidos|car|barat|limpi|ordenad|precios|maravillos|tipic|ampli|fe|suci|desordenad|incomod';
+const C_ADJ=`(?:grandes?|(?:${C_ST})(?:o|a|os|as))`;
+const C_FEM='casa de campo|sala de estar|cocina|casa|habitacion|terraza|sala|ducha|banera|mesa|silla|cama|lampara|estanteria|alfombra|ventana|puerta|nevera|lavadora|calle|ciudad|zona|vista|planta baja';
+const C_MASC='cuarto de bano|piso|apartamento|estudio|chale|salon|dormitorio|cuarto|bano|comedor|pasillo|jardin|balcon|garaje|barrio|edificio|sofa|armario|escritorio|trastero|espejo|cuadro|pueblo|bloque';
+const casaAcc=x=>x.replace(/\besta\b/g,'está').replace(/\bestan\b/g,'están').replace(/pequen/g,'pequeñ').replace(/\bcomod/g,'cómod').replace(/\bincomod/g,'incómod').replace(/\bsalon\b/g,'salón').replace(/\bjardin\b/g,'jardín').replace(/\bbalcon\b/g,'balcón')
+  .replace(/\bbano\b/g,'baño').replace(/\bbanera\b/g,'bañera').replace(/\bhabitacion\b/g,'habitación').replace(/\bultim/g,'últim').replace(/\bdetras\b/g,'detrás').replace(/\bsofa\b/g,'sofá').replace(/\bchale\b/g,'chalé').replace(/\blampara\b/g,'lámpara').replace(/\bestanteria\b/g,'estantería').replace(/\btipic/g,'típic');
+function analyzeCasa(raw){
+  const low=raw.toLowerCase().replace(/\s+/g,' '),t=fold(raw).replace(/\s+/g,' '),words=(raw.match(/[a-záéíóúüñ]+/gi)||[]).length,sents=raw.split(/[.!?]+/).filter(x=>x.trim().length>2).length;
+  const has=re=>re.test(t),distinct=re=>new Set((t.match(re)||[]).map(x=>x.replace(/(es|s)$/,'').replace(/ del?$| al?$/,''))).size;
+  const rooms=distinct(/\b(cocina|salon|sala de estar|comedor|dormitorio|habitacion|bano|pasillo|terraza|trastero|balcon|garaje|jardin)(es|s)?\b/g);
+  const furn=distinct(/\b(mesa|silla|cama|sofa|sillon|armario|estanteria|escritorio|lampara|nevera|frigorifico|lavadora|ducha|banera|espejo|alfombra|cuadro|tele|television|horno|lavabo|mesilla|mueble)(es|s)?\b/g);
+  const preps=distinct(/\b(delante de|detras de|al lado de|junto a|entre|enfrente de|encima de|debajo de|a la derecha|a la izquierda|al fondo|cerca de|lejos de)\b/g);
+  const checks=[
+    ['Úvod – kde a s kým bydlíš (vivo en…)',has(/\b(vivo|vivimos|vive|viven) (en|con)\b|\bse alquila\b/),'Začni: Vivo en un piso en Praga con mis padres.'],
+    ['Typ bydlení – piso, casa, chalé…',has(/\b(piso|apartamento|estudio|chale|casa|bloque de pisos)\b/),'Napiš, v čem bydlíš: un piso, una casa, un chalé…'],
+    ['Kde to je – está en / cerca de / lejos de',has(/\b(esta|estan) (muy |bastante |un poco |relativamente )?(en|cerca|lejos|al lado|junto|delante|detras|enfrente|a la|al fondo|entre)\b/),'Přidej: Está en el centro, cerca de la estación.'],
+    ['Jaký je – es + přídavné jméno',has(new RegExp(`\\b(es|son) (muy |bastante |un poco |relativamente |mas bien |tan |demasiado )?${C_ADJ}\\b`)),'Přidej: Es bastante grande y luminoso.'],
+    ['Místnosti – tiene / hay + aspoň 2',has(/\b(hay|tiene|tienen|tenemos)\b/)&&rooms>=2,'Přidej: Tiene tres dormitorios, una cocina y un salón.'],
+    ['Nábytek – aspoň 2 kusy',furn>=2,'Přidej: En mi habitación hay una cama y un armario.'],
+    ['Předložky místa – aspoň 2',preps>=2,'Přidej: El escritorio está al lado de la ventana.'],
+    ['Spojky – pero, porque, también, por eso',has(/\b(pero|porque|por eso|tambien|ademas)\b/),'Spoj věty: …, pero… / …porque…'],
+    ['Zesilovač – muy, bastante, un poco',has(/\b(muy|bastante|un poco|relativamente|demasiado)\b/),'Přidej: muy / bastante / un poco'],
+    ['Bonus: patro a výtah',has(/\b(primer|segundo|tercer|cuarto|quinto|sexto|ultimo) piso\b|\bplanta baja\b|\b(primera|segunda|tercera|cuarta|quinta|sexta|ultima) planta\b|\bascensor\b|\b(dos|tres) plantas\b/),'Přidej: Está en el tercer piso y hay ascensor.'],
+    ['Bonus: co se ti líbí a proč (me gusta … porque)',has(/\b(me|nos|le|les) gusta/)&&has(/\bporque\b/),'Přidej: Lo que más me gusta es la terraza porque…']];
+  const errs=[],add=(found,fix,why,hay)=>errs.push({found,fix,why,hay});let m;
+  const R=(re,fn,s=t)=>{re.lastIndex=0;while((m=re.exec(s)))fn(m)};
+  const ART={el:'un',la:'una',los:'unos',las:'unas'};
+  R(/\bhay (el|la|los|las|mi|mis|tu|tus|su|sus|este|esta|estos|estas)\b/g,m=>add(m[0],ART[m[1]]?'hay '+ART[m[1]]:'hay un / una … nebo '+m[1]+' … está','HAY × ESTÁ: po hay nikdy el / la / mi / este. Něco nového → hay un / una; kde je ten konkrétní → el / mi … está',1));
+  R(/\b(esta|estan) (un|una|unos|unas|dos|tres|cuatro|cinco|seis|muchos|muchas|varios|varias)\b(?! poco)/g,m=>add(m[0],'hay '+m[2],'HAY × ESTÁ: je tam nějaký / počet → hay (está / están jen s el / la / mi: el sofá está…)',1));
+  R(/\b(no )?(esta|estan) (ascensor|terraza|balcon|garaje|jardin|trastero)\b/g,m=>add(m[0],(m[1]||'')+'hay '+m[3],'HAY × ESTÁ: je / není tam (bez členu) → (no) hay',1));
+  const PRE=new Set(['en','de','del','a','al','desde','sobre','entre','hasta','para','por','con','sin','junto','que']);
+  R(new RegExp(`(?:\\b([a-z]+) )?\\b((el|la|los|las|mi|mis|tu|tus|su|sus|nuestro|nuestra|nuestros|nuestras) (${C_FEM}|${C_MASC})(es|s)? hay)\\b`,'g'),m=>{if(m[1]&&PRE.has(m[1]))return;
+    const np=m[3]+' '+casaAcc(m[4]+(m[5]||'')),room=/^(casa|piso|apartamento|chale|estudio|habitacion|cuarto|dormitorio|salon|cocina|bano|cuarto de bano|comedor|jardin|terraza|sala de estar|casa de campo)$/.test(m[4]);
+    add(m[2],room?`en ${np} hay … / ${np} tiene …`:`${np} ${m[5]?'están':'está'} …`,room?'HAY × ESTÁ: „můj byt má…“ = mi piso tiene… nebo en mi piso hay…':'HAY × ESTÁ: el / la / mi + věc → está / están (kde je), ne hay',1)});
+  R(/\b(es|son) (en (el|la|los|las|un|una|mi|su)|cerca del?|lejos del?|al lado del?|junto al?|delante del?|detras del?|enfrente del?|a la (derecha|izquierda)|al fondo)\b/g,m=>add(m[0],m[0].replace(/^(es|son)/,x=>x==='es'?'está':'están'),'kde něco je → estar'));
+  R(/\b(esta|estan) (muy |bastante |un poco )?(grandes?|pequen[oa]s?|luminos[oa]s?|modern[oa]s?|antigu[oa]s?)\b/g,m=>add(m[0],m[0].replace(/^estan?/,x=>x==='esta'?'es':'son'),'jaký byt je (vlastnost) → ser'));
+  R(new RegExp(`\\bmuch[oa] (${C_ADJ}|bien)\\b`,'g'),m=>add(m[0],'muy '+m[1],'muy + přídavné jméno'));
+  R(/(^|[^a-záéíóúüñ])(de|a) el(?![a-záéíóúüñ])/g,m=>add(m[0].trim(),m[2]==='de'?'del':'al',m[2]==='de'?'de + el = del':'a + el = al'),low);
+  R(/\b(primero|tercero) (piso|planta)\b/g,m=>add(m[0],m[2]==='piso'?m[1].slice(0,-1)+' piso':m[1].slice(0,-1)+'a planta','primer / tercer + piso'));
+  R(/\b(primer|segundo|tercer|quinto|ultimo) planta\b/g,m=>add(m[0],(m[1]==='primer'?'primera':m[1]==='tercer'?'tercera':m[1].slice(0,-1)+'a')+' planta','la planta je ženského rodu'));
+  R(/\b(primera|segunda|tercera|cuarta|quinta|ultima) piso\b/g,m=>add(m[0],(m[1]==='primera'?'primer':m[1]==='tercera'?'tercer':m[1].slice(0,-1)+'o')+' piso','el piso je mužského rodu'));
+  // shoda rodu: (el/la/mi…) podst. jméno + es/está + přídavné jméno
+  const ADJ1=new RegExp(`^(${C_ST})(o|a|os|as)$`);
+  const chk=(adj,g)=>{const x=ADJ1.exec(adj);if(!x)return null;const want=(g==='m'?'o':'a')+(x[2].length>1?'s':'');return x[2]===want?null:x[1]+want};
+  R(new RegExp(`\\b(el|la|los|las|mi|mis|tu|tus|su|sus|nuestro|nuestra|nuestros|nuestras|este|esta) (${C_FEM}|${C_MASC})(es|s)? (es|esta|son|estan) ((?:muy |bastante |un poco |demasiado |tan |relativamente )?)(${C_ADJ})(?: (y|pero) ((?:es |muy |bastante |un poco |tambien )*)(${C_ADJ}))?\\b`,'g'),m=>{
+    const g=new RegExp(`^(${C_FEM})$`).test(m[2])?'f':'m',f1=chk(m[6],g),f2=m[9]?chk(m[9],g):null;
+    if(f1||f2)add(m[0],m[1]+' '+casaAcc(m[2]+(m[3]||''))+' '+casaAcc(m[4]+' '+m[5]+(f1||m[6])+(m[9]?' '+m[7]+' '+m[8]+(f2||m[9]):'')),`${casaAcc(m[2])} je ${g==='f'?'ženského':'mužského'} rodu → shoda přídavného jména`)});
+  R(new RegExp(`\\b(son|estan) (muy |bastante |un poco )?(grande|(?:${C_ST})[oa])\\b`,'g'),m=>add(m[0],m[0]+'s','son / están → přídavné jméno v mn. č.'));
+  R(new RegExp(`\\b(es) (muy |bastante |un poco )?(grandes|(?:${C_ST})(?:os|as))\\b`,'g'),m=>add(m[0],m[0].replace(/s$/,''),'es → přídavné jméno v j. č.'));
+  checks.splice(9,0,['HAY i ESTÁ správně (aspoň 1× hay, aspoň 1× está / están + místo)',has(/\bhay\b/)&&has(/\b(esta|estan) (muy |bastante |un poco |relativamente )?(en|cerca|lejos|al lado|junto|delante|detras|enfrente|a la|al fondo|entre|encima|debajo|alrededor|sobre)\b/)&&!errs.some(e=>e.hay),errs.some(e=>e.hay)?'Oprav chyby hay × está níže.':'Přidej: En el salón hay un sofá. El sofá está delante de la ventana.']);
+  const acc=[];[['salon','salón'],['jardin','jardín'],['balcon','balcón'],['habitacion','habitación'],['comodo','cómodo'],['comoda','cómoda'],['comodos','cómodos'],['comodas','cómodas'],['sofa','sofá'],['bano','baño'],['banos','baños'],['banera','bañera'],
+    ['pequeno','pequeño'],['pequena','pequeña'],['pequenos','pequeños'],['pequenas','pequeñas'],['chale','chalé'],['tambien','también'],['estanteria','estantería'],['lampara','lámpara'],['ultimo','último'],['ultima','última'],['television','televisión'],
+    ['alli','allí'],['aqui','aquí'],['arbol','árbol'],['arboles','árboles'],['estacion','estación'],['tipico','típico'],['tipica','típica'],['detras','detrás'],['frigorifico','frigorífico'],['lo que mas','lo que más'],['mas bien','más bien'],['anos','años'],['espana','España']]
+    .forEach(([a,b])=>{if(new RegExp(`(^|[^a-záéíóúñ])${a}([^a-záéíóúñ]|$)`).test(low))acc.push([a,b])});
+  if(/(^|[^a-záéíóúñ])esta (en|cerca|lejos|al|a la|muy|bastante|un poco|delante|detras|detrás|enfrente|junto|entre)([^a-záéíóúñ]|$)/.test(low))acc.push(['esta en…','está en… (sloveso má čárku)']);
+  if(/\?/.test(raw)&&!/¿/.test(raw))acc.push(['?','¿ … ?']);
+  if(raw.trim()&&!/[.!?]$/.test(raw.trim()))acc.push(['konec textu','tečka na konci']);
+  const uniq=[],seen=new Set();errs.forEach(e=>{if(!seen.has(e.found)){seen.add(e.found);uniq.push({...e,fix:casaAcc(e.fix)})}});
+  return{words,sents,checks,errs:uniq,acc};
+}
+function slohCasaCardHTML(home){
+  const n=D.words.filter(w=>w.lists.includes('b-sloh-casa')).length,g=D.gram.slohcasa;
+  return `<div class="card testcard"><div class="row" style="align-items:flex-start"><div style="flex:3"><h2>🏠 Sloh: popis bytu / domu</h2><div class="sub">Lekce 5 · ${n} slovíček · tahák, vzory, věty a kontrola slohu${g?` · cvičení nejlépe ${g.best} %`:''}</div></div>${home?'<button class="linkbtn" data-casa="hide" style="flex:none">Skrýt</button>':''}</div>
+  <div class="tbtns"><button class="btn primary" data-casa="write">🏠 Napiš sloh a nech si ho zkontrolovat</button>
+  <button class="btn" data-casa="sheet">📄 Tahák a vzory</button><button class="btn" data-casa="drill">🔁 Překládej věty</button>
+  <button class="btn" data-casa="vocab">📗 Slovíčka</button><button class="btn" data-casa="ex">✏️ Cvičení (35)</button>
+  <button class="btn" data-casa="hay">📍 Hay × está (procvič)</button><button class="btn" data-casa="model">🎲 Náhodný vzorový popis</button></div></div>`;
+}
+function bindSlohCasa(root){$$('[data-casa]',root).forEach(b=>b.onclick=()=>{const k=b.dataset.casa;
+  if(k==='hide'){D.settings.showSlohCasa=false;save();toast('Kartu vrátíš v Nastavení');renderHome();return}
+  if(k==='write')openWriter('casa');else if(k==='sheet')openLesson('slohcasa');else if(k==='drill')startCasaDrill();
+  else if(k==='vocab')startSession({src:'list:b-sloh-casa'});else if(k==='model')casaModelSheet();
+  else if(k==='hay'){const regen=()=>startGram(shuffle(casaHayItems()),{src:'casa-hay',label:'📍 Hay × está',regen});regen()}
+  else if(k==='ex'){const regen=()=>{const hay=casaHayItems(),rest=[...parseEx(LESSONS.find(l=>l.id==='slohcasa')),...parseEx(LESSONS.find(l=>l.id==='casa5')).slice(hay.length)];
+    return startGram(shuffle([...shuffle(hay).slice(0,14),...shuffle(rest).slice(0,21)]),{src:'lesson:slohcasa',lid:'slohcasa',label:'🏠 Sloh · cvičení',regen})};regen()}})}
+function casaHayItems(){return parseEx({id:'casahay',emoji:'📍',title:'Hay × está',ex:CASA_HAY_EX})}
 
 /* --- časování --- */
 const PERS=['yo','tú','él / ella / usted','nosotros','vosotros','ellos / ustedes'];
@@ -6353,18 +6932,19 @@ function choiceUI(item,card){
 }
 
 /* --- záložka a lekce --- */
-const BOOK_ORDER=['SLOH','T13','U','L1','L2','L3','L4','L5','L6','L7','R1','L8','L9','L10','L11','L12','L13','L14','R2','L15','L16','L17','L18','L19','L20','L21','R3','X'];
+const BOOK_ORDER=['SLOH5','SLOH','T13','U','L1','L2','L3','L4','L5','L6','L7','R1','L8','L9','L10','L11','L12','L13','L14','R2','L15','L16','L17','L18','L19','L20','L21','R3','X'];
 const gOpen=new Set();
-function bookTitle(k){if(k==='SLOH')return '✍️ Sloh · popis osoby (lekce 4)';if(k==='T13')return '🎯 Příprava na test · lekce 1–3';if(k==='U')return 'Úvod · výslovnost a přízvuk';if(k==='X')return 'Navíc';const b=BOOK.find(x=>x[0]===k);return b?b[2]:k}
+function bookTitle(k){if(k==='SLOH5')return '🏠 Sloh · popis bytu / domu (lekce 5)';if(k==='SLOH')return '✍️ Sloh · popis osoby (lekce 4)';if(k==='T13')return '🎯 Příprava na test · lekce 1–3';if(k==='U')return 'Úvod · výslovnost a přízvuk';if(k==='X')return 'Navíc';const b=BOOK.find(x=>x[0]===k);return b?b[2]:k}
 function renderGrammar(){
   const s=D.settings,done=LESSONS.filter(l=>D.gram[l.id]).length,tsel=new Set(s.conjTenses);
   const lcard=l=>{const g=D.gram[l.id],n=parseEx(l).length;return `<button class="gl" data-l="${l.id}"><span class="lemoji">${l.emoji}</span><span class="lbody2"><b>${l.title}</b><span>${l.intro}</span></span>${g?`<span class="badge ${g.best>=80?'ok':''}">${g.best} %</span>`:`<span class="badge">${n} cv.</span>`}</button>`};
-  const sec=k=>{const ls=LESSONS.filter(l=>l.book===k),list=listById(k==='SLOH'?'b-sloh':'k-'+k),nw=list?D.words.filter(w=>w.lists.includes(list.id)).length:0;
+  const sec=k=>{const ls=LESSONS.filter(l=>l.book===k),list=listById(k==='SLOH'?'b-sloh':k==='SLOH5'?'b-sloh-casa':'k-'+k),nw=list?D.words.filter(w=>w.lists.includes(list.id)).length:0;
     if(!ls.length&&!list)return '';const dn=ls.filter(l=>D.gram[l.id]).length;
     return `<details class="grp" data-k="${k}" ${gOpen.has(k)?'open':''}><summary>${esc(bookTitle(k))}<span class="n">${ls.length?`${dn}/${ls.length}`:''}</span></summary><div class="grp-body">
       ${list?`<button class="gvoc" data-voc="${list.id}"><span>📗 Slovíčka lekce</span><span class="muted">${nw} ›</span></button>`:''}
       ${ls.map(lcard).join('')}</div></details>`};
   $('#view-gram').innerHTML=`<header class="top"><div><div class="sub">${done} z ${LESSONS.length} lekcí procvičeno</div><h1>Gramatika</h1></div></header>
+  ${slohCasaCardHTML(false)}
   ${slohCardHTML(false)}
   ${testCardHTML(false)}
   <div class="card"><h2>🔤 Trenažér časování</h2><div class="sub">Dostaneš sloveso a osobu, napíšeš správný tvar.</div>
@@ -6383,7 +6963,7 @@ function renderGrammar(){
   $('#gMix').onclick=()=>{const pool=LESSONS.filter(l=>D.gram[l.id]);const src=(pool.length>=2?pool:LESSONS);const regen=()=>startGram(shuffle(src.flatMap(parseEx)).slice(0,20),{src:'gmix',label:'🎲 Gramatický mix',regen});regen()};
   $$('.gl').forEach(b=>b.onclick=()=>openLesson(b.dataset.l));
   $$('[data-voc]').forEach(b=>b.onclick=()=>startSession({src:'list:'+b.dataset.voc}));
-  bindTest($('#view-gram'));bindSloh($('#view-gram'));
+  bindTest($('#view-gram'));bindSloh($('#view-gram'));bindSlohCasa($('#view-gram'));
 }
 let curLesson=null;
 function lessonFoot(){if(!curLesson)return;const g=D.gram[curLesson.id],n=parseEx(curLesson).length;$('#lGo').textContent=`Procvičit (${n} cvičení)${g?` · nejlépe ${g.best} %`:''}`}
